@@ -398,3 +398,32 @@ Proyek ini bertujuan menghasilkan sebuah aplikasi web sederhana yang menjadi **p
 Dengan adanya aplikasi ini, informasi yang sebelumnya tersebar di Instagram Story dan grup WhatsApp dapat disimpan dalam satu sistem yang lebih:
 
 **terstruktur, mudah dicari, mudah diperbarui, dan tidak cepat tertimbun.**
+---
+
+## Arsitektur Kode & Perbaikan Keamanan (Pertemuan 12)
+
+### Arsitektur Folder (`Feature-First Layered Architecture`)
+- `lib/core/` — Modul infrastruktur lintas-fitur: `security/` (`LogSanitizer`), `utils/` (`AppLogger`, `SnackbarHelper`), `constants/`, dan `widgets/`.
+- `lib/features/` — Modul domain bisnis yang terisolasi per fitur (`auth/` dan `reports/`), masing-masing terbagi ke lapisan `data/`, `domain/`, dan `presentation/`.
+- `test/` — Struktur pengujian otomatis yang mencerminkan `lib/` (`test/core/` dan `test/features/`).
+- **Alasan Pemilihan:** Memisahkan tanggung jawab UI (`presentation`), aturan bisnis (`domain`), dan akses data/jaringan (`data`), sekaligus memusatkan kebijakan keamanan pada `lib/core/security/` agar konsisten dan mudah diaudit.
+
+### Ringkasan Risiko & Perbaikan
+- **Risiko:** Kebocoran lokasi GPS presisi (`latitude, longitude`), URI penuh, query pencarian, dan pesan exception mentah pada log aplikasi (`AppLogger`, `CreateReportPage`, `ReportRepository`) serta eksekusi log yang belum dibatasi `kDebugMode`.
+- **Perbaikan:** Penambahan `LogSanitizer` di `lib/core/security/log_sanitizer.dart` untuk menyamarkan koordinat, URI, email, nomor kontak, dan token, membatasi output log hanya pada `kDebugMode`, serta memformat log HTTP menjadi `<EventName> StatusCode=<Code> Duration=<Ms>ms`.
+- **Cara Uji:** Jalankan `flutter test test/core/security/log_sanitizer_test.dart` dan `flutter test` untuk memverifikasi sanitasi log dan alur normal/gagal `ReportRepository`.
+
+---
+
+## Arsitektur Kode & Perbaikan Keamanan (Pertemuan 12)
+
+### Arsitektur Folder (`Feature-First Layered Architecture`)
+- `lib/core/` — Modul infrastruktur lintas-fitur: `security/` (`LogSanitizer`), `utils/` (`AppLogger`, `SnackbarHelper`), `constants/`, dan `widgets/`.
+- `lib/features/` — Modul domain bisnis yang terisolasi per fitur (`auth/` dan `reports/`), masing-masing terbagi ke lapisan `data/`, `domain/`, dan `presentation/`.
+- `test/` — Struktur pengujian otomatis yang mencerminkan `lib/` (`test/core/` dan `test/features/`).
+- **Alasan Pemilihan:** Memisahkan tanggung jawab UI (`presentation`), aturan bisnis (`domain`), dan akses data/jaringan (`data`), sekaligus memusatkan kebijakan keamanan pada `lib/core/security/` agar konsisten, tidak duplikatif, dan mudah diaudit.
+
+### Ringkasan Risiko & Perbaikan
+- **Risiko:** Kebocoran lokasi GPS presisi (`latitude, longitude`), URI penuh, query pencarian, dan pesan exception mentah pada log aplikasi (`AppLogger`, `CreateReportPage`, `ReportRepository`) serta eksekusi log yang belum dibatasi `kDebugMode`.
+- **Perbaikan:** Penambahan `LogSanitizer` di `lib/core/security/log_sanitizer.dart` untuk menyamarkan koordinat, URI, email, nomor kontak, dan token, membatasi output log hanya pada `kDebugMode`, serta memformat log HTTP menjadi `<EventName> StatusCode=<Code> Duration=<Ms>ms`.
+- **Cara Uji:** Jalankan `flutter test test/core/security/log_sanitizer_test.dart` dan `flutter test` untuk memverifikasi sanitasi log serta alur normal/gagal `ReportRepository`.
