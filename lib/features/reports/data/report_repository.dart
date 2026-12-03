@@ -45,16 +45,26 @@ class ReportRepository {
 
   Future<List<ReportModel>> fetchReports({String query = ''}) async {
     final uri = _reportsUri();
-    AppLogger.info('ReportRepository', 'fetchReports dipanggil (URI: $uri, query: "$query")');
+    final stopwatch = Stopwatch()..start();
 
     final response = await client.get(uri);
+    stopwatch.stop();
     if (response.statusCode != 200) {
-      AppLogger.error(
+      // Catat hanya nama kejadian tetap, status HTTP, dan durasi operasi (P12)
+      AppLogger.httpEvent(
         'ReportRepository',
-        'Gagal memuat laporan: HTTP ${response.statusCode}',
+        eventName: 'ReportFetchFailed',
+        statusCode: response.statusCode,
+        durationMs: stopwatch.elapsedMilliseconds,
       );
       throw Exception('Gagal memuat laporan (HTTP ${response.statusCode})');
     }
+    AppLogger.httpEvent(
+      'ReportRepository',
+      eventName: 'ReportFetchSuccess',
+      statusCode: response.statusCode,
+      durationMs: stopwatch.elapsedMilliseconds,
+    );
 
     try {
       final List<dynamic> decoded = jsonDecode(response.body) as List<dynamic>;
@@ -97,7 +107,7 @@ class ReportRepository {
         body: jsonEncode(report.toJson()),
       );
     } catch (e) {
-      AppLogger.warn('ReportRepository', 'Sinkronisasi POST tertunda, menyimpan ke cache lokal: $e');
+      AppLogger.warn('ReportRepository', 'ReportUploadDeferred: menyimpan laporan ke cache lokal');
     }
 
     final current = await _readLocalCache();
@@ -116,7 +126,7 @@ class ReportRepository {
         body: jsonEncode(updatedReport.toJson()),
       );
     } catch (e) {
-      AppLogger.warn('ReportRepository', 'Sinkronisasi PUT tertunda, memperbarui cache lokal: $e');
+      AppLogger.warn('ReportRepository', 'ReportUpdateDeferred: memperbarui laporan di cache lokal');
     }
 
     final current = await _readLocalCache();
@@ -135,7 +145,7 @@ class ReportRepository {
     try {
       await client.delete(_reportDetailUri(id));
     } catch (e) {
-      AppLogger.warn('ReportRepository', 'Sinkronisasi DELETE tertunda, menghapus di cache lokal: $e');
+      AppLogger.warn('ReportRepository', 'ReportDeleteDeferred: menghapus laporan di cache lokal');
     }
 
     final current = await _readLocalCache();

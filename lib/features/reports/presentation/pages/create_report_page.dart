@@ -77,9 +77,10 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     try {
       final position = await _fetchDevicePosition();
       if (!mounted) return;
+      // Catat kejadian lokasi tanpa mengekspos koordinat presisi ke log (P12)
       AppLogger.info(
         'CreateReport',
-        'Lokasi GPS berhasil didapatkan: ${position.latitude}, ${position.longitude}',
+        'Lokasi GPS berhasil didapatkan (koordinat disamarkan)',
       );
       setState(() {
         _locationController.text = '${position.latitude}, ${position.longitude}';
