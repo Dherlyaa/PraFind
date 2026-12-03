@@ -22,3 +22,4 @@ Proyek `PraFind` menerapkan pola **Feature-First Layered Architecture**:
 - `flutter analyze --no-fatal-infos`: 0 galat (*No issues found*).
 - `flutter test test/core/security/log_sanitizer_test.dart`: Lulus seluruh 4 skenario penyamaran koordinat, URI, email, telepon, token, serta simulasi HTTP 200 & HTTP 503.
 - `flutter test`: Seluruh 216 unit & widget test lulus tanpa galat.
+![alt text](unit&widgetTest.png)
