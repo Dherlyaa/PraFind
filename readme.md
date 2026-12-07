@@ -427,3 +427,18 @@ Dengan adanya aplikasi ini, informasi yang sebelumnya tersebar di Instagram Stor
 - **Risiko:** Kebocoran lokasi GPS presisi (`latitude, longitude`), URI penuh, query pencarian, dan pesan exception mentah pada log aplikasi (`AppLogger`, `CreateReportPage`, `ReportRepository`) serta eksekusi log yang belum dibatasi `kDebugMode`.
 - **Perbaikan:** Penambahan `LogSanitizer` di `lib/core/security/log_sanitizer.dart` untuk menyamarkan koordinat, URI, email, nomor kontak, dan token, membatasi output log hanya pada `kDebugMode`, serta memformat log HTTP menjadi `<EventName> StatusCode=<Code> Duration=<Ms>ms`.
 - **Cara Uji:** Jalankan `flutter test test/core/security/log_sanitizer_test.dart` dan `flutter test` untuk memverifikasi sanitasi log serta alur normal/gagal `ReportRepository`.
+
+
+---
+
+## Project Review, Bug Fixing, & Small Features (Pertemuan 13)
+
+- **Finding & Fixing Bug:**
+  1. Mencegah laporan terhapus muncul kembali saat sinkronisasi `fetchReports()` melalui pencatatan ID terhapus di `ReportRepository`.
+  2. Memperbaiki tampilan *empty state* saat pencarian/filter nihil dan menambahkan tombol hapus kueri (`Clear`) di `ReportListPage`.
+  3. Memperbaiki normalisasi nomor kontak WhatsApp awalan `8xxx` ke kode negara `62` di `ReportDetailPage.buildContactUri`.
+- **Add Small Features:**
+  1. Filter cepat tipe (`Semua`, `LOST`, `FOUND`) dan status (`Aktif`, `Selesai`) pada daftar laporan.
+  2. Tombol **Salin Kontak** ke *clipboard* pada halaman detail laporan.
+  3. Tombol **Hapus Foto** pada form pembuatan laporan dan tombol **Keluar / Ganti Akun** pada `ReportListPage`.
+- **Cara Uji:** Jalankan `flutter test test/features/reports/p13_review_fixes_features_test.dart` dan `flutter test` (total 222 tes lulus).
