@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../auth/domain/auth_session.dart';
+import '../../../auth/presentation/pages/login_page.dart';
 import '../../domain/report_model.dart';
 import '../providers/report_list_provider.dart';
 import 'create_report_page.dart';
@@ -23,6 +24,14 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _logoutToLogin() {
+    AuthSession.resetToDefault();
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginPage()),
+    );
   }
 
   // Dialog konfirmasi hapus beserta opsi Urungkan (Undo) via SnackBar (Issue #10)
@@ -47,7 +56,6 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     );
 
     if (confirmed != true || !mounted) return;
-
     await ref.read(reportListProvider.notifier).deleteReport(item.id);
     if (!mounted) return;
 
@@ -71,22 +79,50 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     final listState = ref.watch(reportListProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Pradita Find — API Integration')),
+      appBar: AppBar(
+        title: const Text('Pradita Find - API Integration'),
+        actions: [
+          IconButton(
+            key: const Key('logout_button'),
+            tooltip: 'Keluar / Ganti Akun',
+            icon: const Icon(Icons.logout),
+            onPressed: _logoutToLogin,
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(12.0),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
             child: TextField(
               key: const Key('search_input'),
               controller: _searchController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Cari barang (e.g. KTM, Charger)...',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        key: const Key('clear_search_button'),
+                        tooltip: 'Hapus pencarian',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          ref
+                              .read(reportListProvider.notifier)
+                              .onSearchChanged('', debounce: Duration.zero);
+                          setState(() {});
+                        },
+                      )
+                    : null,
+                border: const OutlineInputBorder(),
               ),
-              onChanged: (val) => ref.read(reportListProvider.notifier).onSearchChanged(val),
+              onChanged: (val) {
+                ref.read(reportListProvider.notifier).onSearchChanged(val);
+                setState(() {});
+              },
             ),
           ),
+          _buildQuickFilterBar(listState),
           Expanded(child: _buildContent(context, listState)),
         ],
       ),
@@ -101,6 +137,54 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     );
   }
 
+  Widget _buildQuickFilterBar(ReportListState state) {
+    final notifier = ref.read(reportListProvider.notifier);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          ChoiceChip(
+            key: const Key('filter_type_all'),
+            label: const Text('Semua'),
+            selected: state.selectedTypeFilter == 'ALL',
+            onSelected: (_) => notifier.setTypeFilter('ALL'),
+          ),
+          const SizedBox(width: 6),
+          ChoiceChip(
+            key: const Key('filter_type_lost'),
+            label: const Text('Kehilangan (LOST)'),
+            selected: state.selectedTypeFilter == 'LOST',
+            onSelected: (_) => notifier.setTypeFilter('LOST'),
+          ),
+          const SizedBox(width: 6),
+          ChoiceChip(
+            key: const Key('filter_type_found'),
+            label: const Text('Ditemukan (FOUND)'),
+            selected: state.selectedTypeFilter == 'FOUND',
+            onSelected: (_) => notifier.setTypeFilter('FOUND'),
+          ),
+          const SizedBox(width: 10),
+          FilterChip(
+            key: const Key('filter_status_active'),
+            label: const Text('Aktif'),
+            selected: state.selectedStatusFilter == 'ACTIVE',
+            onSelected: (selected) =>
+                notifier.setStatusFilter(selected ? 'ACTIVE' : 'ALL'),
+          ),
+          const SizedBox(width: 6),
+          FilterChip(
+            key: const Key('filter_status_resolved'),
+            label: const Text('Selesai'),
+            selected: state.selectedStatusFilter == 'RESOLVED',
+            onSelected: (selected) =>
+                notifier.setStatusFilter(selected ? 'RESOLVED' : 'ALL'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildContent(BuildContext context, ReportListState state) {
     // 1. Tampilan LOADING
     if (state.status == ListStatus.initialLoading) {
@@ -110,8 +194,37 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
       );
     }
 
-    // 2. Tampilan EMPTY
+    // 2. Tampilan EMPTY (dibedakan antara pencarian/filter nihil vs server kosong)
     if (state.status == ListStatus.empty) {
+      if (state.hasActiveFilter) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.search_off, size: 48, color: Colors.grey),
+                const SizedBox(height: 12),
+                const Text(
+                  'Tidak ada laporan yang cocok dengan pencarian atau filter.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const Key('reset_filter_button'),
+                  onPressed: () {
+                    _searchController.clear();
+                    ref.read(reportListProvider.notifier).resetFilters();
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reset Pencarian & Filter'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return const Center(child: Text('Data dari server kosong.'));
     }
 
@@ -150,20 +263,22 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
             AuthSession.currentUserId,
             isAdmin: AuthSession.isAdmin,
           );
-
           return Card(
             margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: ListTile(
               onTap: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => ReportDetailPage(report: item)),
+                MaterialPageRoute(
+                  builder: (_) => ReportDetailPage(report: item),
+                ),
               ),
               leading: _buildItemThumbnail(item),
               title: Text(
                 item.title,
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  decoration: item.isResolved ? TextDecoration.lineThrough : null,
+                  decoration:
+                      item.isResolved ? TextDecoration.lineThrough : null,
                 ),
               ),
               subtitle: Column(
@@ -174,7 +289,8 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
                   Row(
                     children: [
                       Chip(
-                        label: Text(item.type, style: const TextStyle(fontSize: 10)),
+                        label: Text(item.type,
+                            style: const TextStyle(fontSize: 10)),
                         padding: EdgeInsets.zero,
                         backgroundColor: item.type == 'LOST'
                             ? Colors.red.shade100
@@ -191,15 +307,18 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
                         if (item.isActive)
                           IconButton(
                             tooltip: 'Tandai selesai',
-                            icon: const Icon(Icons.check_circle_outline, color: Colors.green),
-                            onPressed: () =>
-                                ref.read(reportListProvider.notifier).markAsResolved(item),
+                            icon: const Icon(Icons.check_circle_outline,
+                                color: Colors.green),
+                            onPressed: () => ref
+                                .read(reportListProvider.notifier)
+                                .markAsResolved(item),
                           ),
                         IconButton(
                           tooltip: 'Hapus laporan',
-                          icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          icon: const Icon(Icons.delete_outline,
+                              color: Colors.red),
                           onPressed: () => _confirmAndDelete(item),
-                        ),
+                        )
                       ],
                     )
                   : const Icon(Icons.chevron_right),
@@ -219,7 +338,8 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     }
 
     final path = item.imagePath!;
-    final isNetwork = path.startsWith('http://') || path.startsWith('https://');
+    final isNetwork =
+        path.startsWith('http://') || path.startsWith('https://');
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
@@ -229,12 +349,14 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
             ? Image.network(
                 path,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported),
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.image_not_supported),
               )
             : Image.file(
                 File(path),
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported),
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.image_not_supported),
               ),
       ),
     );

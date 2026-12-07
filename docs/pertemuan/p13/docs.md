@@ -5,11 +5,11 @@
 - **Repositori:** `https://github.com/Dherlyaa/PraFind`
 
 ## 1. Project Review
-Peninjauan kode dilakukan pada seluruh modul fitur (`lib/features/auth/` dan `lib/features/reports/`). Struktur *Feature-First Layered* dan sanitasi log P12 sudah berfungsi dengan baik, namun ditemukan tiga *bug* fungsional pada sinkronisasi penghapusan data, umpan balik pencarian kosong, dan normalisasi tautan WhatsApp.
+Peninjauan kode dilakukan pada seluruh modul fitur (`lib/features/auth/` dan `lib/features/reports/`). Struktur *Feature-First Layered* dan sanitasi log P12 sudah berjalan baik, namun ditemukan tiga *bug* fungsional pada sinkronisasi penghapusan data, umpan balik pencarian kosong, dan normalisasi tautan WhatsApp.
 
 ## 2. Finding Bug & Fixing Bug
 1. **Bug #1 — Laporan Terhapus Muncul Kembali Saat Sinkronisasi (`ReportRepository`):**
-   - **Perbaikan:** Menyimpan daftar ID terhapus (`prafind_deleted_report_ids_v1`) di `SharedPreferences` dan menyaringnya pada `_mergeRemoteAndLocal` sehingga laporan yang dihapus tidak muncul kembali saat `fetchReports()`.
+   - **Perbaikan:** Menyimpan daftar ID terhapus (`prafind_deleted_report_ids_v1`) di `SharedPreferences` dan menyaringnya pada `_mergeRemoteAndLocal` agar laporan yang dihapus tidak muncul kembali saat `fetchReports()`.
 2. **Bug #2 — Pesan Kosong Tidak Akurat Saat Pencarian Nihil & Tidak Ada Tombol Clear (`ReportListPage`):**
    - **Perbaikan:** Membedakan tampilan kosong akibat pencarian/filter nihil (`'Tidak ada laporan yang cocok dengan pencarian atau filter.'` + tombol `Reset Pencarian & Filter`) dengan kondisi server kosong (`'Data dari server kosong.'`), serta menambahkan tombol `Clear` pada input pencarian.
 3. **Bug #3 — Tautan WhatsApp Tanpa Kode Negara untuk Nomor Awalan `8xxx` (`ReportDetailPage`):**

@@ -199,7 +199,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('copy_contact_button')));
+      final copyButton = find.byKey(const Key('copy_contact_button'));
+      await tester.ensureVisible(copyButton);
+      await tester.pumpAndSettle();
+      await tester.tap(copyButton);
       await tester.pumpAndSettle();
 
       expect(copiedText, '081234567890');

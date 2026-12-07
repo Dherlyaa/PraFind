@@ -338,6 +338,13 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
               icon: const Icon(Icons.photo),
               label: const Text('Galeri'),
             ),
+            if (_imageFile != null)
+              TextButton.icon(
+                key: const Key('remove_image_button'),
+                onPressed: isSubmitting ? null : () => setState(() => _imageFile = null),
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                label: const Text('Hapus Foto', style: TextStyle(color: Colors.red)),
+              ),
           ],
         ),
         const SizedBox(height: 24),

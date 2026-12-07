@@ -12,25 +12,39 @@ class ReportListState {
   final String errorMessage;
   // Menyimpan query pencarian aktif agar tidak hilang setelah aksi tandai selesai/hapus (Issue #9)
   final String currentQuery;
+  // Filter tipe & status laporan (Pertemuan 13 - Add Small Features)
+  final String selectedTypeFilter;
+  final String selectedStatusFilter;
 
   ReportListState({
     required this.status,
     this.reports = const [],
     this.errorMessage = '',
     this.currentQuery = '',
+    this.selectedTypeFilter = 'ALL',
+    this.selectedStatusFilter = 'ALL',
   });
+
+  bool get hasActiveFilter =>
+      currentQuery.trim().isNotEmpty ||
+      selectedTypeFilter != 'ALL' ||
+      selectedStatusFilter != 'ALL';
 
   ReportListState copyWith({
     ListStatus? status,
     List<ReportModel>? reports,
     String? errorMessage,
     String? currentQuery,
+    String? selectedTypeFilter,
+    String? selectedStatusFilter,
   }) {
     return ReportListState(
       status: status ?? this.status,
       reports: reports ?? this.reports,
       errorMessage: errorMessage ?? this.errorMessage,
       currentQuery: currentQuery ?? this.currentQuery,
+      selectedTypeFilter: selectedTypeFilter ?? this.selectedTypeFilter,
+      selectedStatusFilter: selectedStatusFilter ?? this.selectedStatusFilter,
     );
   }
 }
@@ -39,18 +53,73 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
   final ReportRepository repository;
   Timer? _debounceTimer;
   int _latestRequestId = 0;
+  List<ReportModel> _lastFetchedReports = const [];
 
-  ReportListNotifier(this.repository) : super(ReportListState(status: ListStatus.initialLoading)) {
+  ReportListNotifier(this.repository)
+      : super(ReportListState(status: ListStatus.initialLoading)) {
     loadReports();
   }
 
   // Pencarian dengan debounce 300ms untuk mencegah request beruntun dan race condition (Issue #9)
-  void onSearchChanged(String query, {Duration debounce = const Duration(milliseconds: 300)}) {
+  void onSearchChanged(String query,
+      {Duration debounce = const Duration(milliseconds: 300)}) {
     _debounceTimer?.cancel();
     state = state.copyWith(currentQuery: query);
     _debounceTimer = Timer(debounce, () {
       loadReports(query: query);
     });
+  }
+
+  void setTypeFilter(String typeFilter) {
+    final normalized = typeFilter.trim().toUpperCase();
+    final filtered = _applyFilters(
+      _lastFetchedReports,
+      normalized,
+      state.selectedStatusFilter,
+    );
+    state = state.copyWith(
+      selectedTypeFilter: normalized,
+      status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
+      reports: filtered,
+    );
+  }
+
+  void setStatusFilter(String statusFilter) {
+    final normalized = statusFilter.trim().toUpperCase();
+    final filtered = _applyFilters(
+      _lastFetchedReports,
+      state.selectedTypeFilter,
+      normalized,
+    );
+    state = state.copyWith(
+      selectedStatusFilter: normalized,
+      status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
+      reports: filtered,
+    );
+  }
+
+  void resetFilters() {
+    _debounceTimer?.cancel();
+    state = state.copyWith(
+      currentQuery: '',
+      selectedTypeFilter: 'ALL',
+      selectedStatusFilter: 'ALL',
+    );
+    loadReports(query: '');
+  }
+
+  List<ReportModel> _applyFilters(
+    List<ReportModel> source,
+    String typeFilter,
+    String statusFilter,
+  ) {
+    return source.where((item) {
+      final matchesType =
+          typeFilter == 'ALL' || item.type.toUpperCase() == typeFilter;
+      final matchesStatus = statusFilter == 'ALL' ||
+          item.status.toUpperCase() == statusFilter;
+      return matchesType && matchesStatus;
+    }).toList();
   }
 
   Future<void> loadReports({String? query}) async {
@@ -61,16 +130,22 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
       status: ListStatus.initialLoading,
       currentQuery: effectiveQuery,
     );
-
     try {
       final result = await repository.fetchReports(query: effectiveQuery);
       // Abaikan respons dari request yang sudah usang (Issue #9)
       if (!mounted || requestId != _latestRequestId) return;
 
-      if (result.isEmpty) {
+      _lastFetchedReports = result;
+      final filtered = _applyFilters(
+        result,
+        state.selectedTypeFilter,
+        state.selectedStatusFilter,
+      );
+
+      if (filtered.isEmpty) {
         state = state.copyWith(status: ListStatus.empty, reports: []);
       } else {
-        state = state.copyWith(status: ListStatus.success, reports: result);
+        state = state.copyWith(status: ListStatus.success, reports: filtered);
       }
     } catch (e) {
       if (!mounted || requestId != _latestRequestId) return;
@@ -111,6 +186,7 @@ final reportRepositoryProvider = Provider((ref) {
   return ReportRepository(client: ref.watch(httpClientProvider));
 });
 
-final reportListProvider = StateNotifierProvider<ReportListNotifier, ReportListState>((ref) {
+final reportListProvider =
+    StateNotifierProvider<ReportListNotifier, ReportListState>((ref) {
   return ReportListNotifier(ref.watch(reportRepositoryProvider));
 });

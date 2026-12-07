@@ -10,6 +10,7 @@ class ReportRepository {
   final http.Client client;
   final String baseUrl = 'https://6ae42e2d933120ae20f98e78.mockapi.io';
   static const String _cacheStorageKey = 'prafind_cached_reports_v1';
+  static const String _deletedIdsStorageKey = 'prafind_deleted_report_ids_v1';
 
   // Data awal menggunakan status ACTIVE yang seragam dengan model & UI (Issue #6)
   static List<ReportModel> _defaultSeedData() => [
@@ -72,9 +73,14 @@ class ReportRepository {
           .map((item) => ReportModel.fromJson(item as Map<String, dynamic>))
           .toList();
 
-      // Gabungkan data backend dengan cache lokal agar laporan baru tidak hilang saat aplikasi ditutup (Issue #8)
+      // Gabungkan data backend dengan cache lokal & saring ID yang sudah dihapus (Issue #8 & P13 Bug #1)
       final cachedReports = await _readLocalCache();
-      final mergedReports = _mergeRemoteAndLocal(remoteReports, cachedReports);
+      final deletedIds = await _readDeletedIds();
+      final mergedReports = _mergeRemoteAndLocal(
+        remoteReports,
+        cachedReports,
+        deletedIds: deletedIds,
+      );
       await _writeLocalCache(mergedReports);
 
       AppLogger.info('ReportRepository', 'Berhasil memuat ${mergedReports.length} laporan');
@@ -108,6 +114,11 @@ class ReportRepository {
       );
     } catch (e) {
       AppLogger.warn('ReportRepository', 'ReportUploadDeferred: menyimpan laporan ke cache lokal');
+    }
+
+    final deletedIds = await _readDeletedIds();
+    if (deletedIds.remove(report.id)) {
+      await _writeDeletedIds(deletedIds);
     }
 
     final current = await _readLocalCache();
@@ -148,6 +159,10 @@ class ReportRepository {
       AppLogger.warn('ReportRepository', 'ReportDeleteDeferred: menghapus laporan di cache lokal');
     }
 
+    final deletedIds = await _readDeletedIds();
+    deletedIds.add(id);
+    await _writeDeletedIds(deletedIds);
+
     final current = await _readLocalCache();
     current.removeWhere((report) => report.id == id);
     await _writeLocalCache(current);
@@ -181,14 +196,17 @@ class ReportRepository {
 
   List<ReportModel> _mergeRemoteAndLocal(
     List<ReportModel> remote,
-    List<ReportModel> local,
-  ) {
-    if (local.isEmpty) return remote;
+    List<ReportModel> local, {
+    Set<String> deletedIds = const {},
+  }) {
     final byId = <String, ReportModel>{
-      for (final item in remote) item.id: item,
+      for (final item in remote)
+        if (!deletedIds.contains(item.id)) item.id: item,
     };
     for (final localItem in local) {
-      byId[localItem.id] = localItem;
+      if (!deletedIds.contains(localItem.id)) {
+        byId[localItem.id] = localItem;
+      }
     }
     return byId.values.toList();
   }
@@ -212,6 +230,25 @@ class ReportRepository {
       final prefs = await SharedPreferences.getInstance();
       final encoded = jsonEncode(reports.map((e) => e.toJson()).toList());
       await prefs.setString(_cacheStorageKey, encoded);
+    } catch (_) {
+      // Abaikan jika binding SharedPreferences tidak tersedia di lingkungan test tertentu
+    }
+  }
+
+  Future<Set<String>> _readDeletedIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_deletedIdsStorageKey);
+      return list != null ? list.toSet() : <String>{};
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  Future<void> _writeDeletedIds(Set<String> ids) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_deletedIdsStorageKey, ids.toList());
     } catch (_) {
       // Abaikan jika binding SharedPreferences tidak tersedia di lingkungan test tertentu
     }
