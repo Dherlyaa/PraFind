@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../reports/presentation/pages/report_list_page.dart';
 import '../../data/auth_session_service.dart';
@@ -51,12 +51,15 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
 
     if (hasSession) {
+      final userId = await _authService.getActiveUserId() ??
+          await _authService.getActiveEmail() ??
+          AuthSession.defaultUserId;
+      final userName = await _authService.getActiveUserName() ??
+          AuthSession.defaultUserName;
+      if (!mounted) return;
       AuthSession.login(
-        userId: await _authService.getActiveUserId() ??
-            await _authService.getActiveEmail() ??
-            AuthSession.defaultUserId,
-        userName: await _authService.getActiveUserName() ??
-            AuthSession.defaultUserName,
+        userId: userId,
+        userName: userName,
       );
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const ReportListPage()),
@@ -298,7 +301,7 @@ class _LoginPageState extends State<LoginPage> {
                                 key: const Key('pradita_find_logo'),
                                 height: 92,
                                 fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => const Icon(
+                                errorBuilder: (_, _, _) => const Icon(
                                   Icons.manage_search_rounded,
                                   size: 64,
                                   color: Colors.blue,

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -363,6 +363,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       showAppSnackBar(context, 'Laporan Berhasil Dikirim!');
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_draftKey);
+      if (!mounted) return;
       Navigator.pop(context);
     } else {
       AppLogger.error(

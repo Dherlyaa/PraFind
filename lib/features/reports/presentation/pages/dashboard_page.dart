@@ -1,7 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/report_list_provider.dart';
-import '../../data/report_repository.dart';
 import 'report_detail_page.dart';
 
 final dashboardReportsProvider =
@@ -32,7 +31,9 @@ class DashboardPage extends ConsumerWidget {
               ]))
             : RefreshIndicator(
                 onRefresh: () async {
-                  await ref.refresh(dashboardReportsProvider.future);
+                  await ref
+                      .refresh(dashboardReportsProvider.future)
+                      .then<void>((_) {});
                 },
                 child: ListView(
                   padding: const EdgeInsets.all(16),

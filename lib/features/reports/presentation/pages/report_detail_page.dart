@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -347,7 +347,7 @@ class ReportDetailPage extends StatelessWidget {
             child: Image.memory(
               bytes,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) =>
+              errorBuilder: (_, _, _) =>
                   _buildEmptyPhotoBox('Foto tidak dapat dimuat'),
             ),
           ),
@@ -367,13 +367,13 @@ class ReportDetailPage extends StatelessWidget {
             ? Image.network(
                 path,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
+                errorBuilder: (_, _, _) =>
                     _buildEmptyPhotoBox('Foto tidak tersedia di perangkat ini'),
               )
             : Image.file(
                 File(path),
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
+                errorBuilder: (_, _, _) =>
                     _buildEmptyPhotoBox('Foto tidak tersedia di perangkat ini'),
               ),
       ),

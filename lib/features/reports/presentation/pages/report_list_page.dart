@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
@@ -670,6 +670,8 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
                       maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 4),
                   Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       _reportBadge(
                         item.type == 'LOST' ? 'Hilang' : 'Ditemukan',
@@ -695,8 +697,6 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
                             fontSize: 11, color: PraFindColors.muted),
                       ),
                     ],
-                    spacing: 6,
-                    runSpacing: 4,
                   )
                 ],
               ),
@@ -831,7 +831,7 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
             child: Image.memory(
               bytes,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _defaultItemAvatar(),
+              errorBuilder: (_, _, _) => _defaultItemAvatar(),
             ),
           ),
         );
@@ -851,12 +851,12 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
             ? Image.network(
                 path,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _defaultItemAvatar(),
+                errorBuilder: (_, _, _) => _defaultItemAvatar(),
               )
             : Image.file(
                 File(path),
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _defaultItemAvatar(),
+                errorBuilder: (_, _, _) => _defaultItemAvatar(),
               ),
       ),
     );

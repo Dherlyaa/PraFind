@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/report_model.dart';
 import '../../domain/report_validator.dart';
@@ -97,7 +97,7 @@ class _EditReportPageState extends ConsumerState<EditReportPage> {
                 validator: ReportValidator.validateTitle),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: _category,
+              initialValue: _category,
               decoration: const InputDecoration(labelText: 'Kategori'),
               items: categories
                   .map((c) => DropdownMenuItem(value: c, child: Text(c)))
