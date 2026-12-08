@@ -442,3 +442,8 @@ Dengan adanya aplikasi ini, informasi yang sebelumnya tersebar di Instagram Stor
   2. Tombol **Salin Kontak** ke *clipboard* pada halaman detail laporan.
   3. Tombol **Hapus Foto** pada form pembuatan laporan dan tombol **Keluar / Ganti Akun** pada `ReportListPage`.
 - **Cara Uji:** Jalankan `flutter test test/features/reports/p13_review_fixes_features_test.dart` dan `flutter test` (total 222 tes lulus).
+
+- **Autentikasi & Keamanan Sesi:**
+  1. Validasi keberadaan email Pradita (`@student.pradita.ac.id` / `@pradita.ac.id`) dan password melalui database `/users`.
+  2. Pendaftaran wajib ke database `/users` bagi mahasiswa baru sebelum dapat login.
+  3. Auto-Login bawaan berdurasi **15 menit** dan **Login Cepat Fingerprint** setelah sesi pertama.
