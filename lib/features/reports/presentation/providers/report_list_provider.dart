@@ -9,6 +9,7 @@ enum ListStatus { initialLoading, success, empty, error }
 class ReportListState {
   final ListStatus status;
   final List<ReportModel> reports;
+  final List<ReportModel> allReports;
   final String errorMessage;
   // Menyimpan query pencarian aktif agar tidak hilang setelah aksi tandai selesai/hapus (Issue #9)
   final String currentQuery;
@@ -21,6 +22,7 @@ class ReportListState {
   ReportListState({
     required this.status,
     this.reports = const [],
+    this.allReports = const [],
     this.errorMessage = '',
     this.currentQuery = '',
     this.selectedTypeFilter = 'ALL',
@@ -39,6 +41,7 @@ class ReportListState {
   ReportListState copyWith({
     ListStatus? status,
     List<ReportModel>? reports,
+    List<ReportModel>? allReports,
     String? errorMessage,
     String? currentQuery,
     String? selectedTypeFilter,
@@ -49,6 +52,7 @@ class ReportListState {
     return ReportListState(
       status: status ?? this.status,
       reports: reports ?? this.reports,
+      allReports: allReports ?? this.allReports,
       errorMessage: errorMessage ?? this.errorMessage,
       currentQuery: currentQuery ?? this.currentQuery,
       selectedTypeFilter: selectedTypeFilter ?? this.selectedTypeFilter,
@@ -197,9 +201,17 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
       );
 
       if (filtered.isEmpty) {
-        state = state.copyWith(status: ListStatus.empty, reports: []);
+        state = state.copyWith(
+          status: ListStatus.empty,
+          reports: [],
+          allReports: result,
+        );
       } else {
-        state = state.copyWith(status: ListStatus.success, reports: filtered);
+        state = state.copyWith(
+          status: ListStatus.success,
+          reports: filtered,
+          allReports: result,
+        );
       }
     } catch (e) {
       if (!mounted || requestId != _latestRequestId) return;

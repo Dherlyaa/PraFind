@@ -17,6 +17,7 @@ PraFind adalah aplikasi Flutter untuk latihan pelaporan barang hilang dan ditemu
 4. **Laporan baru dapat tampil ganda setelah server memberi ID berbeda** — repository mencocokkan fingerprint laporan saat menyimpan dan menggabungkan data. Daftar juga memiliki ruang bawah agar aksi pada kartu terakhir tidak tertutup tombol buat laporan.
 5. **Foto tidak terbaca setelah laporan diambil dari server** — foto diserialisasi sebagai Data URL Base64 dan ditampilkan dari data gambar tersebut. Pemilihan foto membatasi ukuran gambar, dan aplikasi memberi pesan jika data foto melebihi batas pemrosesan.
 6. **Kegagalan menyimpan laporan sulit diketahui penyebabnya** — status proses simpan ditampilkan pada tombol, dan pesan kegagalan dari repository ditampilkan kepada pengguna agar dapat membedakan masalah validasi, koneksi, atau respons server.
+7. **Tombol reset pencarian tertutup navigasi bawah dan tampilan error overflow pada layar pendek** — header dan filter disederhanakan saat daftar kosong/error, sedangkan konten kosong dan pesan error dapat discroll sehingga tombol tetap terlihat dan dapat disentuh.
 
 ## 3. Fitur dan Perubahan UI
 
@@ -46,6 +47,19 @@ PraFind adalah aplikasi Flutter untuk latihan pelaporan barang hilang dan ditemu
 - Tab akun menampilkan nama dan peran akun serta tombol keluar.
 - Tema Material 3 menggunakan warna, kartu, kolom input, tombol, dan jarak yang konsisten untuk mengurangi kesan polos dan meningkatkan keterbacaan.
 
+### 3.4 Empat peningkatan lanjutan
+
+- **Laporan Saya:** daftar dapat dibatasi ke laporan dengan `ownerId` akun yang sedang aktif. Jika belum ada laporan milik akun tersebut, aplikasi menampilkan keadaan kosong dan tombol untuk membuat laporan.
+- **Simpan draf otomatis:** isi teks, kategori, tipe, tanggal, nama, dan kontak disimpan lokal dengan kunci yang dipisahkan per akun. Foto tidak ikut disimpan. Form memberi tahu pengguna bahwa nama dan kontak tersimpan pada perangkat; tombol **Hapus draf** menghapus isi draf.
+- **Pengurutan:** daftar dapat diurutkan menurut waktu laporan terbaru, tanggal kejadian terbaru, atau nama barang A–Z.
+- **Aksesibilitas dan layar sempit:** label jenis laporan dipendekkan pada layar sangat kecil, badge status dapat berpindah baris, tombol aksi kartu berubah menjadi menu pada layar ponsel, kontrol foto memakai tata letak yang dapat membungkus, dan tampilan kosong/error dapat discroll tanpa tertutup navigasi.
+
+### 3.5 Pencocokan laporan
+
+- Pada detail laporan aktif, aplikasi mencari laporan aktif dengan jenis berlawanan (`LOST` ↔ `FOUND`).
+- Peringkat kecocokan mempertimbangkan kategori, kata yang sama pada nama/deskripsi barang, serta kesamaan lokasi. Maksimal tiga saran teratas ditampilkan.
+- Setiap saran menyertakan alasan yang cocok, seperti **Kategori sama**, **Nama barang mirip**, **Ciri-ciri mirip**, atau **Lokasi serupa**. Pengguna dapat membuka detail laporan saran untuk meninjau sebelum menghubungi pelapor.
+
 ## 4. Autentikasi dan Penyimpanan Sesi
 
 - Registrasi dan login memvalidasi email domain Pradita (`@student.pradita.ac.id` atau `@pradita.ac.id`) serta password minimal enam karakter.
@@ -58,11 +72,12 @@ PraFind adalah aplikasi Flutter untuk latihan pelaporan barang hilang dan ditemu
 ## 5. Catatan Implementasi dan Batasan
 
 - Data laporan dan pengguna menggunakan endpoint demo MockAPI yang dikonfigurasi di repository. Karena itu, ketersediaan dan perilaku penyimpanan bergantung pada layanan demo tersebut.
+- Draf menggunakan penyimpanan lokal `SharedPreferences` untuk kebutuhan tugas; isinya tidak dienkripsi. Jangan gunakan data pribadi sungguhan pada build demonstrasi ini.
 - Hashing password di sisi aplikasi merupakan perlindungan untuk kebutuhan demonstrasi. Untuk sistem sungguhan, autentikasi dan pengelolaan kredensial harus dilakukan oleh backend tepercaya.
 - Login biometrik hanya memakai kemampuan perangkat yang tersedia; aplikasi tidak membaca atau menyimpan data sidik jari.
 - Aplikasi ini merupakan tugas pembelajaran, bukan sistem operasional resmi kampus.
 
 ## 6. Verifikasi
 
-- **`flutter test`:** pengguna menjalankan test dari terminal dan melaporkan seluruh test lulus setelah label pilihan jenis laporan disesuaikan dengan ekspektasi widget test.
+- **`flutter test`:** seluruh **227 test lulus** setelah penambahan pencocokan laporan serta perbaikan tampilan kosong/error dan empat peningkatan lanjutan pada bagian 3.4.
 - **`flutter analyze --no-fatal-infos`:** dokumentasi sebelumnya mencatat tidak ada temuan analyzer. Perintah ini tidak dijalankan ulang sebagai bagian dari pembaruan dokumentasi ini.

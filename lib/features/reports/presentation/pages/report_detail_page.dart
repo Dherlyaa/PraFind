@@ -8,12 +8,18 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/snackbar_helper.dart';
 import '../../domain/report_model.dart';
+import '../../domain/report_matcher.dart';
 
 // Halaman detail laporan barang dengan informasi kontak pelapor & tombol WhatsApp (Issue #11)
 class ReportDetailPage extends StatelessWidget {
   final ReportModel report;
+  final List<ReportModel> candidateReports;
 
-  const ReportDetailPage({super.key, required this.report});
+  const ReportDetailPage({
+    super.key,
+    required this.report,
+    this.candidateReports = const [],
+  });
 
   // Mengubah nomor kontak pelapor menjadi tautan WhatsApp https://wa.me/<nomor>
   static Uri buildContactUri(String rawContact) {
@@ -68,6 +74,10 @@ class ReportDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final matches = ReportMatcher.findMatches(
+      target: report,
+      candidates: candidateReports,
+    );
     return Scaffold(
       appBar: AppBar(
         title: const Text('Detail Laporan'),
@@ -156,6 +166,10 @@ class ReportDetailPage extends StatelessWidget {
                   : report.description,
               style: const TextStyle(fontSize: 15),
             ),
+            if (report.isActive && candidateReports.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              _buildMatchesSection(context, matches),
+            ],
             const Divider(height: 28),
             const Text(
               'Informasi Pelapor',
@@ -196,6 +210,103 @@ class ReportDetailPage extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMatchesSection(BuildContext context, List<ReportMatch> matches) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF5FF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: PraFindColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome_rounded, color: PraFindColors.blue),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Laporan yang mungkin cocok',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Saran otomatis berdasarkan kategori, nama barang, ciri-ciri, dan lokasi.',
+            style: TextStyle(fontSize: 12, color: PraFindColors.muted),
+          ),
+          if (matches.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text('Belum ada laporan aktif sejenis.'),
+            )
+          else ...[
+            const SizedBox(height: 8),
+            ...matches.map((match) {
+              final candidate = match.report;
+              return Column(
+                children: [
+                  ListTile(
+                    key: Key('matched_report_${candidate.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: candidate.type.toUpperCase() == 'LOST'
+                          ? const Color(0xFFFFEFEC)
+                          : const Color(0xFFE7F7EF),
+                      child: Icon(
+                        candidate.type.toUpperCase() == 'LOST'
+                            ? Icons.search_rounded
+                            : Icons.inventory_2_outlined,
+                        color: candidate.type.toUpperCase() == 'LOST'
+                            ? PraFindColors.red
+                            : PraFindColors.green,
+                      ),
+                    ),
+                    title: Text(candidate.title,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${candidate.category} • ${candidate.location}'),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 2,
+                          children: match.reasons
+                              .map((reason) => Chip(
+                                    label: Text(reason),
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.zero,
+                                  ))
+                              .toList(),
+                        ),
+                      ],
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ReportDetailPage(
+                          report: candidate,
+                          candidateReports: candidateReports,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (candidate != matches.last.report)
+                    const Divider(height: 8),
+                ],
+              );
+            }),
+          ],
+        ],
       ),
     );
   }

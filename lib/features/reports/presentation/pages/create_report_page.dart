@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -37,9 +39,111 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
   XFile? _imageFile;
   bool _isLocationLoading = false;
   bool _isPickingImage = false;
+  bool _isRestoringDraft = true;
+  bool _draftExists = false;
+  Timer? _draftSaveTimer;
+
+  String get _draftKey =>
+      'prafind_report_draft_v1_${AuthSession.currentUserId}';
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController.addListener(_scheduleDraftSave);
+    _locationController.addListener(_scheduleDraftSave);
+    _descriptionController.addListener(_scheduleDraftSave);
+    _reporterNameController.addListener(_scheduleDraftSave);
+    _contactController.addListener(_scheduleDraftSave);
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawDraft = prefs.getString(_draftKey);
+      if (rawDraft == null) return;
+      final draft = jsonDecode(rawDraft) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() {
+        _titleController.text = draft['title']?.toString() ?? '';
+        _locationController.text = draft['location']?.toString() ?? '';
+        _descriptionController.text = draft['description']?.toString() ?? '';
+        _reporterNameController.text =
+            draft['reporterName']?.toString() ?? AuthSession.currentUserName;
+        _contactController.text = draft['contact']?.toString() ?? '';
+        _selectedType = draft['type'] == 'FOUND' ? 'FOUND' : 'LOST';
+        _selectedCategory = draft['category']?.toString() ?? 'Elektronik';
+        _eventDate = DateTime.tryParse(draft['eventDate']?.toString() ?? '') ??
+            DateTime.now();
+        _draftExists = true;
+      });
+    } catch (_) {
+      // Draf rusak/versi lama tidak menghalangi pengguna membuat laporan baru.
+    } finally {
+      _isRestoringDraft = false;
+    }
+  }
+
+  void _scheduleDraftSave() {
+    if (_isRestoringDraft) return;
+    _draftSaveTimer?.cancel();
+    _draftSaveTimer = Timer(const Duration(milliseconds: 450), _saveDraft);
+  }
+
+  Future<void> _saveDraft() async {
+    if (_isRestoringDraft) return;
+    final prefs = await SharedPreferences.getInstance();
+    final hasContent = _titleController.text.trim().isNotEmpty ||
+        _locationController.text.trim().isNotEmpty ||
+        _descriptionController.text.trim().isNotEmpty ||
+        _contactController.text.trim().isNotEmpty ||
+        _reporterNameController.text.trim() != AuthSession.currentUserName ||
+        _selectedType != 'LOST' ||
+        _selectedCategory != 'Elektronik' ||
+        _eventDate.difference(DateTime.now()).inMinutes.abs() > 1;
+    if (!hasContent) {
+      await prefs.remove(_draftKey);
+      if (mounted && _draftExists) setState(() => _draftExists = false);
+      return;
+    }
+    await prefs.setString(
+      _draftKey,
+      jsonEncode({
+        'title': _titleController.text,
+        'location': _locationController.text,
+        'description': _descriptionController.text,
+        'reporterName': _reporterNameController.text,
+        'contact': _contactController.text,
+        'type': _selectedType,
+        'category': _selectedCategory,
+        'eventDate': _eventDate.toIso8601String(),
+      }),
+    );
+    if (mounted && !_draftExists) setState(() => _draftExists = true);
+  }
+
+  Future<void> _clearDraft() async {
+    _draftSaveTimer?.cancel();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_draftKey);
+    if (!mounted) return;
+    setState(() {
+      _draftExists = false;
+      _titleController.clear();
+      _locationController.clear();
+      _descriptionController.clear();
+      _reporterNameController.text = AuthSession.currentUserName;
+      _contactController.clear();
+      _selectedType = 'LOST';
+      _selectedCategory = 'Elektronik';
+      _eventDate = DateTime.now();
+      _imageFile = null;
+    });
+  }
 
   @override
   void dispose() {
+    _draftSaveTimer?.cancel();
     _titleController.dispose();
     _locationController.dispose();
     _descriptionController.dispose();
@@ -213,7 +317,10 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       lastDate: now,
       helpText: 'Pilih tanggal kehilangan atau penemuan',
     );
-    if (selected != null && mounted) setState(() => _eventDate = selected);
+    if (selected != null && mounted) {
+      setState(() => _eventDate = selected);
+      _scheduleDraftSave();
+    }
   }
 
   Future<void> _saveReport() async {
@@ -254,6 +361,8 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       AppLogger.info(
           'CreateReport', 'Laporan berhasil disimpan (id: ${report.id})');
       showAppSnackBar(context, 'Laporan Berhasil Dikirim!');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_draftKey);
       Navigator.pop(context);
     } else {
       AppLogger.error(
@@ -352,15 +461,32 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'LOST', label: Text('Kehilangan (LOST)')),
-            ButtonSegment(value: 'FOUND', label: Text('Menemukan (FOUND)')),
-          ],
-          selected: {_selectedType},
-          onSelectionChanged: isSubmitting
-              ? null
-              : (selection) => setState(() => _selectedType = selection.first),
+        _buildDraftNotice(),
+        const SizedBox(height: 12),
+        Semantics(
+          label: 'Pilih jenis laporan',
+          explicitChildNodes: true,
+          child: SegmentedButton<String>(
+            segments: [
+              ButtonSegment(
+                  value: 'LOST',
+                  label: Text(MediaQuery.sizeOf(context).width < 380
+                      ? 'Hilang'
+                      : 'Kehilangan (LOST)')),
+              ButtonSegment(
+                  value: 'FOUND',
+                  label: Text(MediaQuery.sizeOf(context).width < 380
+                      ? 'Ditemukan'
+                      : 'Menemukan (FOUND)')),
+            ],
+            selected: {_selectedType},
+            onSelectionChanged: isSubmitting
+                ? null
+                : (selection) {
+                    setState(() => _selectedType = selection.first);
+                    _scheduleDraftSave();
+                  },
+          ),
         ),
         const SizedBox(height: 16),
         _sectionCard(
@@ -387,7 +513,11 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
                   .toList(),
               onChanged: isSubmitting
                   ? null
-                  : (val) => setState(() => _selectedCategory = val!),
+                  : (val) {
+                      if (val == null) return;
+                      setState(() => _selectedCategory = val);
+                      _scheduleDraftSave();
+                    },
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -442,6 +572,49 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
           ]),
         ),
       ],
+    );
+  }
+
+  Widget _buildDraftNotice() {
+    const message = Text(
+      'Isi form akan disimpan otomatis di perangkat ini, termasuk nama dan kontak. Foto tidak disimpan.',
+      style: TextStyle(fontSize: 12, color: PraFindColors.ink),
+    );
+    const icon =
+        Icon(Icons.cloud_done_outlined, color: PraFindColors.blue, size: 20);
+    final clearButton = TextButton(
+      onPressed: _clearDraft,
+      child: const Text('Hapus draf'),
+    );
+    final compact = MediaQuery.sizeOf(context).width < 440;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: PraFindColors.blue.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: PraFindColors.blue.withValues(alpha: 0.16)),
+      ),
+      child: compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  icon,
+                  const SizedBox(width: 9),
+                  const Expanded(child: message)
+                ]),
+                if (_draftExists)
+                  Align(alignment: Alignment.centerRight, child: clearButton),
+              ],
+            )
+          : Row(
+              children: [
+                icon,
+                const SizedBox(width: 9),
+                const Expanded(child: message),
+                if (_draftExists) clearButton,
+              ],
+            ),
     );
   }
 
@@ -530,10 +703,18 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildImagePreview(),
+        Semantics(
+          label: _imageFile == null
+              ? 'Pratinjau foto kosong'
+              : 'Pratinjau foto barang yang dipilih',
+          image: true,
+          child: _buildImagePreview(),
+        ),
         const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        Wrap(
+          alignment: WrapAlignment.spaceEvenly,
+          spacing: 4,
+          runSpacing: 4,
           children: [
             TextButton.icon(
               onPressed: isSubmitting || _isPickingImage
