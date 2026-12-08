@@ -44,7 +44,7 @@ jobs:
   # Tahap 2: Auto-build APK & Deploy Live (hanya berjalan jika job 'ci' hijau)
   build_and_deploy:
     name: Build APK & Deploy Live
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/v1.0_dev' || github.ref == 'refs/heads/main')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/v1.0_dev' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/V1.1')
     needs: ci
     runs-on: ubuntu-latest
     environment:
@@ -83,8 +83,11 @@ jobs:
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages
           path: build/web
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
