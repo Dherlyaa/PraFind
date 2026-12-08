@@ -82,8 +82,10 @@ class DashboardPage extends ConsumerWidget {
                             onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) =>
-                                      ReportDetailPage(report: report),
+                                  builder: (_) => ReportDetailPage(
+                                    report: report,
+                                    candidateReports: reports,
+                                  ),
                                 )),
                           )),
                   ],
