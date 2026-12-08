@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+import 'dart:typed_data';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -77,9 +80,10 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     try {
       final position = await _fetchDevicePosition();
       if (!mounted) return;
+      // Catat kejadian lokasi tanpa mengekspos koordinat presisi ke log (P12)
       AppLogger.info(
         'CreateReport',
-        'Lokasi GPS berhasil didapatkan: ${position.latitude}, ${position.longitude}',
+        'Lokasi GPS berhasil didapatkan (koordinat disamarkan)',
       );
       setState(() {
         _locationController.text = '${position.latitude}, ${position.longitude}';
@@ -130,7 +134,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       description: _descriptionController.text.trim(),
       type: _selectedType,
       status: ReportStatus.active.value,
-      imagePath: _imageFile?.path,
+      imagePath: await _encodeImageAsDataUrl(_imageFile),
       ownerId: AuthSession.currentUserId,
       reporterName: _reporterNameController.text.trim(),
       contact: _contactController.text.trim(),
@@ -151,6 +155,44 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     } else {
       AppLogger.error('CreateReport', 'Gagal menyimpan laporan (id: ${report.id})');
       showAppSnackBar(context, 'Gagal menyimpan laporan. Coba lagi.');
+    }
+  }
+
+
+  Future<String?> _encodeImageAsDataUrl(XFile? file) async {
+    if (file == null) return null;
+    try {
+      final rawBytes = await file.readAsBytes();
+      if (rawBytes.isEmpty) return file.path;
+
+      Uint8List outputBytes = rawBytes;
+      String mimeType = 'image/jpeg';
+      try {
+        final codec = await ui.instantiateImageCodec(
+          rawBytes,
+          targetWidth: 320,
+        );
+        final frame = await codec.getNextFrame();
+        final byteData =
+            await frame.image.toByteData(format: ui.ImageByteFormat.png);
+        frame.image.dispose();
+        codec.dispose();
+        if (byteData != null) {
+          outputBytes = byteData.buffer.asUint8List();
+          mimeType = 'image/png';
+        }
+      } catch (_) {
+        final lowerName = file.name.toLowerCase();
+        if (lowerName.endsWith('.png')) {
+          mimeType = 'image/png';
+        } else if (lowerName.endsWith('.webp')) {
+          mimeType = 'image/webp';
+        }
+      }
+
+      return 'data:$mimeType;base64,${base64Encode(outputBytes)}';
+    } catch (_) {
+      return file.path;
     }
   }
 
@@ -337,6 +379,13 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
               icon: const Icon(Icons.photo),
               label: const Text('Galeri'),
             ),
+            if (_imageFile != null)
+              TextButton.icon(
+                key: const Key('remove_image_button'),
+                onPressed: isSubmitting ? null : () => setState(() => _imageFile = null),
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                label: const Text('Hapus Foto', style: TextStyle(color: Colors.red)),
+              ),
           ],
         ),
         const SizedBox(height: 24),

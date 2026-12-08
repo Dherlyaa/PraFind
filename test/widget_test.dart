@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pradita_find_mobile/main.dart';
 
@@ -6,6 +7,8 @@ void main() {
     await tester.pumpWidget(const PraditaFindApp());
 
     expect(find.text('Pradita Find'), findsOneWidget);
-    expect(find.text('Login dengan Biometrik'), findsOneWidget);
+    expect(find.text('Masuk ke PraFind'), findsOneWidget);
+    expect(find.byKey(const Key('email_input')), findsOneWidget);
+    expect(find.byKey(const Key('password_input')), findsOneWidget);
   });
 }

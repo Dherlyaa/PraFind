@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/utils/snackbar_helper.dart';
@@ -22,10 +24,11 @@ class ReportDetailPage extends StatelessWidget {
     if (trimmed.contains('@')) {
       return Uri.parse('mailto:$trimmed');
     }
-
     var digits = trimmed.replaceAll(RegExp(r'[^\d]'), '');
     if (digits.startsWith('0')) {
       digits = '62${digits.substring(1)}';
+    } else if (digits.startsWith('8')) {
+      digits = '62$digits';
     }
     return Uri.parse('https://wa.me/$digits');
   }
@@ -42,14 +45,23 @@ class ReportDetailPage extends StatelessWidget {
   Future<void> _contactReporter(BuildContext context) async {
     final uri = buildContactUri(report.contact);
     try {
-      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched && context.mounted) {
-        showAppSnackBar(context, 'Tidak dapat membuka aplikasi kontak: ${report.contact}');
+        showAppSnackBar(
+            context, 'Tidak dapat membuka aplikasi kontak: ${report.contact}');
       }
     } catch (_) {
       if (context.mounted) {
         showAppSnackBar(context, 'Kontak pelapor: ${report.contact}');
       }
+    }
+  }
+
+  Future<void> _copyContact(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: report.contact));
+    if (context.mounted) {
+      showAppSnackBar(context, 'Kontak disalin: ${report.contact}');
     }
   }
 
@@ -103,7 +115,9 @@ class ReportDetailPage extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              report.description.isEmpty ? 'Tidak ada deskripsi tambahan.' : report.description,
+              report.description.isEmpty
+                  ? 'Tidak ada deskripsi tambahan.'
+                  : report.description,
               style: const TextStyle(fontSize: 15),
             ),
             const Divider(height: 28),
@@ -112,19 +126,37 @@ class ReportDetailPage extends StatelessWidget {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
-            _buildInfoRow(Icons.person_outline, 'Nama Pelapor', report.reporterName),
+            _buildInfoRow(
+                Icons.person_outline, 'Nama Pelapor', report.reporterName),
             _buildInfoRow(Icons.chat_outlined, 'Kontak', report.contact),
             const SizedBox(height: 24),
-            ElevatedButton.icon(
-              key: const Key('contact_reporter_button'),
-              onPressed: () => _contactReporter(context),
-              icon: const Icon(Icons.chat),
-              label: const Text('Hubungi Pelapor'),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                backgroundColor: Colors.green.shade700,
-                foregroundColor: Colors.white,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    key: const Key('contact_reporter_button'),
+                    onPressed: () => _contactReporter(context),
+                    icon: const Icon(Icons.chat),
+                    label: const Text('Hubungi Pelapor'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      backgroundColor: Colors.green.shade700,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton.icon(
+                  key: const Key('copy_contact_button'),
+                  onPressed: () => _copyContact(context),
+                  icon: const Icon(Icons.copy),
+                  label: const Text('Salin Kontak'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 14, horizontal: 14),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -132,45 +164,70 @@ class ReportDetailPage extends StatelessWidget {
     );
   }
 
+  Widget _buildEmptyPhotoBox([String label = 'Tidak ada foto dilampirkan']) {
+    return Container(
+      height: 180,
+      decoration: BoxDecoration(
+        color: Colors.grey.shade200,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey),
+          const SizedBox(height: 8),
+          Text(label),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPhotoHeader() {
     if (!report.hasImage) {
-      return Container(
-        height: 180,
-        decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey),
-            SizedBox(height: 8),
-            Text('Tidak ada foto dilampirkan'),
-          ],
-        ),
-      );
+      return _buildEmptyPhotoBox();
     }
 
-    final path = report.imagePath!;
-    final isNetwork = path.startsWith('http://') || path.startsWith('https://');
+    final path = report.imagePath!.trim();
+    if (path.startsWith('data:image/') && path.contains('base64,')) {
+      try {
+        final base64Part = path.split('base64,').last.replaceAll(RegExp(r'\s+'), '');
+        final bytes = base64Decode(base64Part);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: 220,
+            child: Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) =>
+                  _buildEmptyPhotoBox('Foto tidak dapat dimuat'),
+            ),
+          ),
+        );
+      } catch (_) {
+        return _buildEmptyPhotoBox('Foto tidak dapat dimuat');
+      }
+    }
+
+    final isNetwork =
+        path.startsWith('http://') || path.startsWith('https://');
+    final isBlob = path.startsWith('blob:');
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
         height: 220,
-        child: (kIsWeb || isNetwork)
+        child: (kIsWeb || isNetwork || isBlob)
             ? Image.network(
                 path,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.broken_image, size: 48),
-                ),
+                errorBuilder: (_, __, ___) =>
+                    _buildEmptyPhotoBox('Foto tidak tersedia di perangkat ini'),
               )
             : Image.file(
                 File(path),
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.broken_image, size: 48),
-                ),
+                errorBuilder: (_, __, ___) =>
+                    _buildEmptyPhotoBox('Foto tidak tersedia di perangkat ini'),
               ),
       ),
     );
@@ -188,7 +245,8 @@ class ReportDetailPage extends StatelessWidget {
             width: 110,
             child: Text(
               label,
-              style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.black54),
+              style: const TextStyle(
+                  fontWeight: FontWeight.w500, color: Colors.black54),
             ),
           ),
           Expanded(child: Text(value)),
