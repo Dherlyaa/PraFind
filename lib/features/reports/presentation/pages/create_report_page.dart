@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+import 'dart:typed_data';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -131,7 +134,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       description: _descriptionController.text.trim(),
       type: _selectedType,
       status: ReportStatus.active.value,
-      imagePath: _imageFile?.path,
+      imagePath: await _encodeImageAsDataUrl(_imageFile),
       ownerId: AuthSession.currentUserId,
       reporterName: _reporterNameController.text.trim(),
       contact: _contactController.text.trim(),
@@ -152,6 +155,44 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     } else {
       AppLogger.error('CreateReport', 'Gagal menyimpan laporan (id: ${report.id})');
       showAppSnackBar(context, 'Gagal menyimpan laporan. Coba lagi.');
+    }
+  }
+
+
+  Future<String?> _encodeImageAsDataUrl(XFile? file) async {
+    if (file == null) return null;
+    try {
+      final rawBytes = await file.readAsBytes();
+      if (rawBytes.isEmpty) return file.path;
+
+      Uint8List outputBytes = rawBytes;
+      String mimeType = 'image/jpeg';
+      try {
+        final codec = await ui.instantiateImageCodec(
+          rawBytes,
+          targetWidth: 320,
+        );
+        final frame = await codec.getNextFrame();
+        final byteData =
+            await frame.image.toByteData(format: ui.ImageByteFormat.png);
+        frame.image.dispose();
+        codec.dispose();
+        if (byteData != null) {
+          outputBytes = byteData.buffer.asUint8List();
+          mimeType = 'image/png';
+        }
+      } catch (_) {
+        final lowerName = file.name.toLowerCase();
+        if (lowerName.endsWith('.png')) {
+          mimeType = 'image/png';
+        } else if (lowerName.endsWith('.webp')) {
+          mimeType = 'image/webp';
+        }
+      }
+
+      return 'data:$mimeType;base64,${base64Encode(outputBytes)}';
+    } catch (_) {
+      return file.path;
     }
   }
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -163,46 +164,70 @@ class ReportDetailPage extends StatelessWidget {
     );
   }
 
+  Widget _buildEmptyPhotoBox([String label = 'Tidak ada foto dilampirkan']) {
+    return Container(
+      height: 180,
+      decoration: BoxDecoration(
+        color: Colors.grey.shade200,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey),
+          const SizedBox(height: 8),
+          Text(label),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPhotoHeader() {
     if (!report.hasImage) {
-      return Container(
-        height: 180,
-        decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey),
-            SizedBox(height: 8),
-            Text('Tidak ada foto dilampirkan'),
-          ],
-        ),
-      );
+      return _buildEmptyPhotoBox();
     }
 
-    final path = report.imagePath!;
+    final path = report.imagePath!.trim();
+    if (path.startsWith('data:image/') && path.contains('base64,')) {
+      try {
+        final base64Part = path.split('base64,').last.replaceAll(RegExp(r'\s+'), '');
+        final bytes = base64Decode(base64Part);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: 220,
+            child: Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) =>
+                  _buildEmptyPhotoBox('Foto tidak dapat dimuat'),
+            ),
+          ),
+        );
+      } catch (_) {
+        return _buildEmptyPhotoBox('Foto tidak dapat dimuat');
+      }
+    }
+
     final isNetwork =
         path.startsWith('http://') || path.startsWith('https://');
+    final isBlob = path.startsWith('blob:');
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
         height: 220,
-        child: (kIsWeb || isNetwork)
+        child: (kIsWeb || isNetwork || isBlob)
             ? Image.network(
                 path,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.broken_image, size: 48),
-                ),
+                errorBuilder: (_, __, ___) =>
+                    _buildEmptyPhotoBox('Foto tidak tersedia di perangkat ini'),
               )
             : Image.file(
                 File(path),
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.broken_image, size: 48),
-                ),
+                errorBuilder: (_, __, ___) =>
+                    _buildEmptyPhotoBox('Foto tidak tersedia di perangkat ini'),
               ),
       ),
     );

@@ -5,7 +5,7 @@
 - **Repositori:** `https://github.com/Dherlyaa/PraFind`
 
 ## 1. Project Review
-Peninjauan kode dilakukan pada modul fitur (`lib/features/auth/` dan `lib/features/reports/`). Struktur *Feature-First Layered* dan sanitasi log P12 sudah berjalan baik, namun ditemukan empat *bug* fungsional serta peluang peningkatan UX pada daftar dan detail laporan.
+Peninjauan kode dilakukan pada modul fitur (`lib/features/auth/` dan `lib/features/reports/`). Struktur *Feature-First Layered* dan sanitasi log P12 sudah berjalan baik, namun ditemukan lima *bug* fungsional serta peluang peningkatan UX pada daftar, form, dan detail laporan.
 
 ## 2. Finding Bug & Fixing Bug
 1. **Bug #1 — Laporan Terhapus Muncul Kembali Saat Sinkronisasi (`ReportRepository`):**
@@ -16,6 +16,8 @@ Peninjauan kode dilakukan pada modul fitur (`lib/features/auth/` dan `lib/featur
    - **Perbaikan:** Memperbarui `ReportDetailPage.buildContactUri` agar otomatis menambahkan awalan `62` pada nomor yang diawali digit `8`.
 4. **Bug #4 — Duplikasi Laporan Baru & Tombol Aksi Terbawah Tertutup FAB (`ReportRepository` & `ReportListPage`):**
    - **Perbaikan:** Menambahkan pencocokan *fingerprint* laporan pada `submitReport` dan `_mergeRemoteAndLocal` agar laporan baru tidak tampil ganda saat ID server berbeda dari ID klien, serta menambahkan `padding: EdgeInsets.only(bottom: 88)` pada `ListView.builder` agar kartu terbawah tidak tertutup tombol `+ Buat Laporan`.
+5. **Bug #5 — Foto Barang Hilang Setelah Refresh atau Dibuka di Perangkat Lain (`CreateReportPage`, `ReportListPage`, `ReportDetailPage`):**
+   - **Perbaikan:** Mengonversi foto menjadi *Data URL Base64* terkompresi (`targetWidth: 320`) sebelum dikirim ke API dan merendernya menggunakan `Image.memory` sehingga foto tetap tampil setelah halaman di-*refresh* maupun dibuka dari perangkat lain.
 
 ## 3. Add Small Features
 1. **Filter Cepat Tipe & Status Laporan (`ReportListPage` & `ReportListNotifier`):** Filter `Semua`, `Kehilangan (LOST)`, `Ditemukan (FOUND)`, `Aktif`, dan `Selesai`.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -330,34 +331,58 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     );
   }
 
+  Widget _defaultItemAvatar() {
+    return CircleAvatar(
+      backgroundColor: Colors.blue.shade50,
+      child: const Icon(Icons.inventory_2_outlined, color: Colors.blue),
+    );
+  }
+
   Widget _buildItemThumbnail(ReportModel item) {
     if (!item.hasImage) {
-      return CircleAvatar(
-        backgroundColor: Colors.blue.shade50,
-        child: const Icon(Icons.inventory_2_outlined, color: Colors.blue),
-      );
+      return _defaultItemAvatar();
     }
 
-    final path = item.imagePath!;
+    final path = item.imagePath!.trim();
+    if (path.startsWith('data:image/') && path.contains('base64,')) {
+      try {
+        final base64Part = path.split('base64,').last.replaceAll(RegExp(r'\s+'), '');
+        final bytes = base64Decode(base64Part);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _defaultItemAvatar(),
+            ),
+          ),
+        );
+      } catch (_) {
+        return _defaultItemAvatar();
+      }
+    }
+
     final isNetwork =
         path.startsWith('http://') || path.startsWith('https://');
+    final isBlob = path.startsWith('blob:');
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
         width: 48,
         height: 48,
-        child: (kIsWeb || isNetwork)
+        child: (kIsWeb || isNetwork || isBlob)
             ? Image.network(
                 path,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
-                    const Icon(Icons.image_not_supported),
+                errorBuilder: (_, __, ___) => _defaultItemAvatar(),
               )
             : Image.file(
                 File(path),
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
-                    const Icon(Icons.image_not_supported),
+                errorBuilder: (_, __, ___) => _defaultItemAvatar(),
               ),
       ),
     );
