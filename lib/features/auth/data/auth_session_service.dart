@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/security/password_hasher.dart';
 
 typedef JsonObject = Map<String, dynamic>;
 
@@ -38,14 +39,18 @@ class DatabaseUserRecord {
   final String id;
   final String name;
   final String email;
-  final String password;
+  final String passwordHash;
+  final String passwordSalt;
+  final String legacyPassword;
   final String createdAt;
 
   const DatabaseUserRecord({
     required this.id,
     required this.name,
     required this.email,
-    required this.password,
+    this.passwordHash = '',
+    this.passwordSalt = '',
+    this.legacyPassword = '',
     required this.createdAt,
   });
 
@@ -54,7 +59,9 @@ class DatabaseUserRecord {
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
       email: (json['email'] ?? '').toString().trim().toLowerCase(),
-      password: (json['password'] ?? '').toString(),
+      passwordHash: (json['passwordHash'] ?? '').toString(),
+      passwordSalt: (json['passwordSalt'] ?? '').toString(),
+      legacyPassword: (json['password'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? '').toString(),
     );
   }
@@ -64,7 +71,8 @@ class DatabaseUserRecord {
       'id': id,
       'name': name,
       'email': email,
-      'password': password,
+      if (passwordHash.isNotEmpty) 'passwordHash': passwordHash,
+      if (passwordSalt.isNotEmpty) 'passwordSalt': passwordSalt,
       'createdAt': createdAt,
     };
   }
@@ -73,13 +81,15 @@ class DatabaseUserRecord {
 class AuthSessionService {
   static const String _activeEmailKey = 'prafind_auth_active_email_v1';
   static const String _activeNameKey = 'prafind_auth_active_name_v1';
+  static const String _activeUserIdKey = 'prafind_auth_active_user_id_v1';
   static const String _expiresAtKey = 'prafind_auth_expires_at_v1';
   static const String _enrolledEmailKey = 'prafind_biometric_enrolled_email_v1';
   static const String _biometricEnabledKey = 'prafind_biometric_enabled_v1';
   static const String _localUsersMirrorKey = 'prafind_users_db_mirror_v1';
 
   static const int defaultSessionMinutes = 15;
-  static const String defaultUsersEndpoint = 'https://6ae42e2d933120ae20f98e78.mockapi.io/users';
+  static const String defaultUsersEndpoint =
+      'https://6ae42e2d933120ae20f98e78.mockapi.io/users';
 
   static const MethodChannel _localAuthChannel =
       MethodChannel('plugins.flutter.io/local_auth');
@@ -122,10 +132,16 @@ class AuthSessionService {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        return decoded
+        final users = decoded
             .whereType<JsonObject>()
             .map(DatabaseUserRecord.fromJson)
             .toList();
+        // Remove any legacy plaintext password from the local mirror.
+        await prefs.setString(
+          _localUsersMirrorKey,
+          jsonEncode(users.map((user) => user.toJson()).toList()),
+        );
+        return users;
       }
     } catch (_) {}
     return [];
@@ -145,11 +161,35 @@ class AuthSessionService {
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is List) {
+          final localUsers = await _readLocalUsersMirror();
+          final localByEmail = {
+            for (final user in localUsers) user.email: user
+          };
           final remoteUsers = decoded
               .whereType<JsonObject>()
               .map(DatabaseUserRecord.fromJson)
               .where((u) => u.email.isNotEmpty)
-              .toList();
+              .map((remote) {
+            final local = localByEmail[remote.email];
+            // Preserve local KDF data if a demo/mock endpoint omits fields
+            // from its response. Never fall back to a plaintext password.
+            if ((remote.passwordHash.isEmpty || remote.passwordSalt.isEmpty) &&
+                local != null &&
+                local.passwordHash.isNotEmpty &&
+                local.passwordSalt.isNotEmpty) {
+              return DatabaseUserRecord(
+                id: remote.id.isNotEmpty ? remote.id : local.id,
+                name: remote.name.isNotEmpty ? remote.name : local.name,
+                email: remote.email,
+                passwordHash: local.passwordHash,
+                passwordSalt: local.passwordSalt,
+                createdAt: remote.createdAt.isNotEmpty
+                    ? remote.createdAt
+                    : local.createdAt,
+              );
+            }
+            return remote;
+          }).toList();
           await _writeLocalUsersMirror(remoteUsers);
           return remoteUsers;
         }
@@ -207,11 +247,13 @@ class AuthSessionService {
       );
     }
 
+    final salt = PasswordHasher.newSalt();
     final newRecord = DatabaseUserRecord(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       name: trimmedName,
       email: normalizedEmail,
-      password: password,
+      passwordHash: await PasswordHasher.hash(password, salt),
+      passwordSalt: salt,
       createdAt: DateTime.now().toIso8601String(),
     );
 
@@ -223,7 +265,8 @@ class AuthSessionService {
         body: jsonEncode({
           'name': newRecord.name,
           'email': newRecord.email,
-          'password': newRecord.password,
+          'passwordHash': newRecord.passwordHash,
+          'passwordSalt': newRecord.passwordSalt,
           'createdAt': newRecord.createdAt,
         }),
       );
@@ -233,11 +276,35 @@ class AuthSessionService {
         if (decoded is Map<String, dynamic>) {
           final parsed = DatabaseUserRecord.fromJson(decoded);
           if (parsed.email.isNotEmpty) {
-            savedRecord = parsed;
+            savedRecord = parsed.passwordHash.isNotEmpty &&
+                    parsed.passwordSalt.isNotEmpty
+                ? parsed
+                : DatabaseUserRecord(
+                    id: parsed.id.isNotEmpty ? parsed.id : newRecord.id,
+                    name: parsed.name.isNotEmpty ? parsed.name : newRecord.name,
+                    email: parsed.email,
+                    passwordHash: newRecord.passwordHash,
+                    passwordSalt: newRecord.passwordSalt,
+                    createdAt: parsed.createdAt.isNotEmpty
+                        ? parsed.createdAt
+                        : newRecord.createdAt,
+                  );
           }
         }
+      } else {
+        return const AuthValidationResult(
+          status: AuthValidationStatus.databaseError,
+          message:
+              'Pendaftaran gagal disimpan ke server. Periksa koneksi lalu coba lagi.',
+        );
       }
-    } catch (_) {}
+    } catch (_) {
+      return const AuthValidationResult(
+        status: AuthValidationStatus.databaseError,
+        message:
+            'Server pendaftaran tidak dapat dijangkau. Periksa koneksi lalu coba lagi.',
+      );
+    }
 
     final currentMirror = await _readLocalUsersMirror();
     currentMirror.removeWhere((u) => u.email == savedRecord.email);
@@ -283,19 +350,65 @@ class AuthSessionService {
       );
     }
 
-    if (dbUser.password != password) {
+    final hasModernHash =
+        dbUser.passwordHash.isNotEmpty && dbUser.passwordSalt.isNotEmpty;
+    final passwordMatches = hasModernHash
+        ? await PasswordHasher.verify(
+            password, dbUser.passwordSalt, dbUser.passwordHash)
+        : dbUser.legacyPassword.isNotEmpty && dbUser.legacyPassword == password;
+    if (!passwordMatches) {
       return const AuthValidationResult(
         status: AuthValidationStatus.wrongPassword,
         message: 'Password tidak sesuai dengan data di database.',
       );
     }
 
+    // Upgrade legacy plaintext records after successful verification.
+    var authenticatedUser = dbUser;
+    if (!hasModernHash) {
+      final salt = PasswordHasher.newSalt();
+      authenticatedUser = DatabaseUserRecord(
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        passwordHash: await PasswordHasher.hash(password, salt),
+        passwordSalt: salt,
+        createdAt: dbUser.createdAt,
+      );
+      try {
+        final response = await client.put(
+          _userDetailUri(dbUser.id),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(authenticatedUser.toJson()),
+        );
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          return const AuthValidationResult(
+            status: AuthValidationStatus.databaseError,
+            message:
+                'Akun lama perlu diperbarui ke format password yang lebih aman. Coba lagi.',
+          );
+        }
+      } catch (_) {
+        return const AuthValidationResult(
+          status: AuthValidationStatus.databaseError,
+          message:
+              'Akun lama belum dapat diamankan karena server tidak tersedia.',
+        );
+      }
+      final users = await _readLocalUsersMirror();
+      users.removeWhere((u) => u.email == authenticatedUser.email);
+      users.add(authenticatedUser);
+      await _writeLocalUsersMirror(users);
+    }
+
     final prefs = await SharedPreferences.getInstance();
     await _startSession(
       prefs: prefs,
-      email: dbUser.email,
-      displayName:
-          dbUser.name.isNotEmpty ? dbUser.name : extractDisplayName(dbUser.email),
+      userId: authenticatedUser.id,
+      email: authenticatedUser.email,
+      displayName: authenticatedUser.name.isNotEmpty
+          ? authenticatedUser.name
+          : extractDisplayName(authenticatedUser.email),
       sessionMinutes: sessionMinutes,
       enableFingerprint: enableFingerprint,
       now: now,
@@ -303,7 +416,7 @@ class AuthSessionService {
 
     return AuthValidationResult(
       status: AuthValidationStatus.success,
-      user: dbUser,
+      user: authenticatedUser,
     );
   }
 
@@ -324,6 +437,7 @@ class AuthSessionService {
 
     await prefs.remove(_activeEmailKey);
     await prefs.remove(_activeNameKey);
+    await prefs.remove(_activeUserIdKey);
     await prefs.remove(_expiresAtKey);
     return false;
   }
@@ -338,6 +452,12 @@ class AuthSessionService {
     if (!await hasValidSession()) return null;
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_activeNameKey);
+  }
+
+  Future<String?> getActiveUserId() async {
+    if (!await hasValidSession()) return null;
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_activeUserIdKey);
   }
 
   Future<String?> getEnrolledFingerprintEmail() async {
@@ -394,9 +514,11 @@ class AuthSessionService {
     final prefs = await SharedPreferences.getInstance();
     await _startSession(
       prefs: prefs,
+      userId: dbUser.id,
       email: dbUser.email,
-      displayName:
-          dbUser.name.isNotEmpty ? dbUser.name : extractDisplayName(dbUser.email),
+      displayName: dbUser.name.isNotEmpty
+          ? dbUser.name
+          : extractDisplayName(dbUser.email),
       sessionMinutes: sessionMinutes,
       enableFingerprint: true,
       now: now,
@@ -406,6 +528,7 @@ class AuthSessionService {
 
   Future<void> _startSession({
     required SharedPreferences prefs,
+    required String userId,
     required String email,
     required String displayName,
     required int sessionMinutes,
@@ -417,6 +540,7 @@ class AuthSessionService {
 
     await prefs.setString(_activeEmailKey, email);
     await prefs.setString(_activeNameKey, displayName);
+    await prefs.setString(_activeUserIdKey, userId);
     await prefs.setString(_expiresAtKey, expiresAt.toIso8601String());
 
     if (enableFingerprint) {
@@ -432,8 +556,11 @@ class AuthSessionService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_activeEmailKey);
     await prefs.remove(_activeNameKey);
+    await prefs.remove(_activeUserIdKey);
     await prefs.remove(_expiresAtKey);
   }
+
+  Uri _userDetailUri(String id) => Uri.parse('$usersEndpoint/$id');
 
   Future<void> clearFingerprintEnrollment() async {
     final prefs = await SharedPreferences.getInstance();

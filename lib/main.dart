@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/utils/app_logger.dart';
+import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 
 void main() {
@@ -46,10 +47,7 @@ class PraditaFindApp extends StatelessWidget {
     return MaterialApp(
       title: 'Pradita Find',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
-        useMaterial3: true,
-      ),
+      theme: PraFindTheme.light,
       home: const LoginPage(),
     );
   }

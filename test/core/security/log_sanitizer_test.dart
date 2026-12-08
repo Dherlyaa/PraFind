@@ -36,7 +36,8 @@ void main() {
       expect(sanitized, contains('[REDACTED_TOKEN]'));
     });
 
-    test('Memformat log HTTP hanya dengan nama kejadian, status, dan durasi', () {
+    test('Memformat log HTTP hanya dengan nama kejadian, status, dan durasi',
+        () {
       final formatted = LogSanitizer.formatHttpEvent(
         eventName: 'ReportUploadFailed',
         statusCode: 503,
@@ -46,7 +47,9 @@ void main() {
       expect(formatted, 'ReportUploadFailed StatusCode=503 Duration=1200ms');
     });
 
-    test('Alur normal fetchReports (HTTP 200) & gagal (HTTP 503) tetap berjalan aman', () async {
+    test(
+        'Alur normal fetchReports (HTTP 200) & gagal (HTTP 503) tetap berjalan aman',
+        () async {
       final successClient = MockClient((_) async => http.Response(
             jsonEncode([
               {
@@ -71,9 +74,12 @@ void main() {
       expect(list.length, 1);
       expect(list.first.title, 'Dompet Hitam');
 
-      final failClient = MockClient((_) async => http.Response('Service Unavailable', 503));
+      final failClient =
+          MockClient((_) async => http.Response('Service Unavailable', 503));
       final repoFail = ReportRepository(client: failClient);
-      expect(() => repoFail.fetchReports(), throwsException);
+      final cachedAfterServerError = await repoFail.fetchReports();
+      expect(cachedAfterServerError, hasLength(1));
+      expect(cachedAfterServerError.first.title, 'Dompet Hitam');
     });
   });
 }

@@ -8,7 +8,7 @@ import '../domain/report_model.dart';
 
 class ReportRepository {
   final http.Client client;
-  final String baseUrl = 'https://6ae42e2d933120ae20f98e78.mockapi.io';
+  final String baseUrl;
   static const String _cacheStorageKey = 'prafind_cached_reports_v1';
   static const String _deletedIdsStorageKey = 'prafind_deleted_report_ids_v1';
 
@@ -42,13 +42,25 @@ class ReportRepository {
         ),
       ];
 
-  ReportRepository({required this.client});
+  ReportRepository({
+    required this.client,
+    this.baseUrl = 'https://6ae42e2d933120ae20f98e78.mockapi.io',
+  });
 
   Future<List<ReportModel>> fetchReports({String query = ''}) async {
     final uri = _reportsUri();
     final stopwatch = Stopwatch()..start();
 
-    final response = await client.get(uri);
+    http.Response response;
+    try {
+      response = await client.get(uri).timeout(const Duration(seconds: 15));
+    } catch (_) {
+      final cachedReports = await _readLocalCache();
+      if (cachedReports.isNotEmpty) {
+        return _filterByQuery(cachedReports, query);
+      }
+      rethrow;
+    }
     stopwatch.stop();
     if (response.statusCode != 200) {
       // Catat hanya nama kejadian tetap, status HTTP, dan durasi operasi (P12)
@@ -58,6 +70,10 @@ class ReportRepository {
         statusCode: response.statusCode,
         durationMs: stopwatch.elapsedMilliseconds,
       );
+      final cachedReports = await _readLocalCache();
+      if (cachedReports.isNotEmpty) {
+        return _filterByQuery(cachedReports, query);
+      }
       throw Exception('Gagal memuat laporan (HTTP ${response.statusCode})');
     }
     AppLogger.httpEvent(
@@ -83,7 +99,8 @@ class ReportRepository {
       );
       await _writeLocalCache(mergedReports);
 
-      AppLogger.info('ReportRepository', 'Berhasil memuat ${mergedReports.length} laporan');
+      AppLogger.info('ReportRepository',
+          'Berhasil memuat ${mergedReports.length} laporan');
       return _filterByQuery(mergedReports, query);
     } on FormatException catch (e, stackTrace) {
       AppLogger.error(
@@ -105,15 +122,34 @@ class ReportRepository {
   }
 
   Future<bool> submitReport(ReportModel report) async {
-    AppLogger.info('ReportRepository', 'submitReport dipanggil: ${report.title}');
+    AppLogger.info(
+        'ReportRepository', 'submitReport dipanggil: ${report.title}');
     try {
-      await client.post(
-        _reportsUri(),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(report.toJson()),
-      );
-    } catch (e) {
-      AppLogger.warn('ReportRepository', 'ReportUploadDeferred: menyimpan laporan ke cache lokal');
+      final response = await client
+          .post(
+            _reportsUri(),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(report.toJson()),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final responseDetail = response.body.trim();
+        final detail = responseDetail.isEmpty
+            ? ''
+            : ': ${responseDetail.length > 160 ? '${responseDetail.substring(0, 160)}…' : responseDetail}';
+        throw Exception(
+            'Gagal menyimpan laporan (HTTP ${response.statusCode})$detail');
+      }
+      if (response.body.isNotEmpty) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic> &&
+            decoded.containsKey('id') &&
+            decoded.containsKey('title')) {
+          report = ReportModel.fromJson(decoded);
+        }
+      }
+    } catch (_) {
+      rethrow;
     }
 
     final deletedIds = await _readDeletedIds();
@@ -124,23 +160,29 @@ class ReportRepository {
     final current = await _readLocalCache();
     final targetFingerprint = _reportFingerprint(report);
     current.removeWhere((item) =>
-        item.id == report.id ||
-        _reportFingerprint(item) == targetFingerprint);
+        item.id == report.id || _reportFingerprint(item) == targetFingerprint);
     current.insert(0, report);
     await _writeLocalCache(current);
     return true;
   }
 
   Future<bool> updateReport(ReportModel updatedReport) async {
-    AppLogger.info('ReportRepository', 'updateReport dipanggil (id: ${updatedReport.id})');
+    AppLogger.info(
+        'ReportRepository', 'updateReport dipanggil (id: ${updatedReport.id})');
     try {
-      await client.put(
-        _reportDetailUri(updatedReport.id),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(updatedReport.toJson()),
-      );
-    } catch (e) {
-      AppLogger.warn('ReportRepository', 'ReportUpdateDeferred: memperbarui laporan di cache lokal');
+      final response = await client
+          .put(
+            _reportDetailUri(updatedReport.id),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(updatedReport.toJson()),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+            'Gagal memperbarui laporan (HTTP ${response.statusCode})');
+      }
+    } catch (_) {
+      rethrow;
     }
 
     final current = await _readLocalCache();
@@ -157,9 +199,15 @@ class ReportRepository {
   Future<bool> deleteReport(String id) async {
     AppLogger.info('ReportRepository', 'deleteReport dipanggil (id: $id)');
     try {
-      await client.delete(_reportDetailUri(id));
-    } catch (e) {
-      AppLogger.warn('ReportRepository', 'ReportDeleteDeferred: menghapus laporan di cache lokal');
+      final response = await client
+          .delete(_reportDetailUri(id))
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+            'Gagal menghapus laporan (HTTP ${response.statusCode})');
+      }
+    } catch (_) {
+      rethrow;
     }
 
     final deletedIds = await _readDeletedIds();
@@ -173,7 +221,8 @@ class ReportRepository {
   }
 
   Future<bool> restoreReport(ReportModel report) async {
-    AppLogger.info('ReportRepository', 'restoreReport dipanggil (id: ${report.id})');
+    AppLogger.info(
+        'ReportRepository', 'restoreReport dipanggil (id: ${report.id})');
     return submitReport(report);
   }
 

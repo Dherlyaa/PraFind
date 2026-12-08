@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/snackbar_helper.dart';
 import '../../domain/report_model.dart';
 
@@ -78,31 +79,66 @@ class ReportDetailPage extends StatelessWidget {
           children: [
             _buildPhotoHeader(),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Chip(
-                  label: Text(report.type),
-                  backgroundColor: report.type == 'LOST'
-                      ? Colors.red.shade100
-                      : Colors.green.shade100,
-                ),
-                const SizedBox(width: 8),
-                Chip(
-                  label: Text(report.status),
-                  backgroundColor: report.isActive
-                      ? Colors.blue.shade100
-                      : Colors.grey.shade300,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              report.title,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: PraFindColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Chip(
+                        avatar: Icon(
+                          report.type == 'LOST'
+                              ? Icons.search_rounded
+                              : Icons.inventory_2_outlined,
+                          size: 16,
+                          color: report.type == 'LOST'
+                              ? PraFindColors.red
+                              : PraFindColors.green,
+                        ),
+                        label: Text(
+                            report.type == 'LOST' ? 'Hilang' : 'Ditemukan'),
+                        backgroundColor: report.type == 'LOST'
+                            ? const Color(0xFFFFEFEC)
+                            : const Color(0xFFE7F7EF),
+                        side: BorderSide.none,
+                      ),
+                      Chip(
+                        label:
+                            Text(report.isActive ? 'Masih dicari' : 'Selesai'),
+                        backgroundColor: report.isActive
+                            ? const Color(0xFFEAF1FF)
+                            : const Color(0xFFF0F2F5),
+                        side: BorderSide.none,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    report.title,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          fontSize: 25,
+                          height: 1.15,
+                        ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             _buildInfoRow(Icons.category_outlined, 'Kategori', report.category),
-            _buildInfoRow(Icons.location_on_outlined, 'Lokasi', report.location),
+            _buildInfoRow(
+                Icons.location_on_outlined, 'Lokasi', report.location),
+            _buildInfoRow(
+              Icons.calendar_month_outlined,
+              'Tanggal Kejadian',
+              formatTimestamp(report.eventDate).split(' ').first,
+            ),
             _buildInfoRow(
               Icons.access_time,
               'Waktu Laporan',
@@ -168,7 +204,7 @@ class ReportDetailPage extends StatelessWidget {
     return Container(
       height: 180,
       decoration: BoxDecoration(
-        color: Colors.grey.shade200,
+        color: const Color(0xFFEAF0F8),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -190,7 +226,8 @@ class ReportDetailPage extends StatelessWidget {
     final path = report.imagePath!.trim();
     if (path.startsWith('data:image/') && path.contains('base64,')) {
       try {
-        final base64Part = path.split('base64,').last.replaceAll(RegExp(r'\s+'), '');
+        final base64Part =
+            path.split('base64,').last.replaceAll(RegExp(r'\s+'), '');
         final bytes = base64Decode(base64Part);
         return ClipRRect(
           borderRadius: BorderRadius.circular(12),
@@ -209,8 +246,7 @@ class ReportDetailPage extends StatelessWidget {
       }
     }
 
-    final isNetwork =
-        path.startsWith('http://') || path.startsWith('https://');
+    final isNetwork = path.startsWith('http://') || path.startsWith('https://');
     final isBlob = path.startsWith('blob:');
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -239,7 +275,7 @@ class ReportDetailPage extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: Colors.blueGrey),
+          Icon(icon, size: 20, color: PraFindColors.blue),
           const SizedBox(width: 8),
           SizedBox(
             width: 110,

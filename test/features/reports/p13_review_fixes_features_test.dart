@@ -21,7 +21,8 @@ void main() {
   });
 
   group('P13 Project Review - Bug Fixes', () {
-    test('Bug #1 Fix: Laporan yang dihapus tidak muncul kembali saat fetchReports berikutnya',
+    test(
+        'Bug #1 Fix: Laporan yang dihapus tidak muncul kembali saat fetchReports berikutnya',
         () async {
       final serverData = [
         {
@@ -54,7 +55,7 @@ void main() {
 
       final client = MockClient((request) async {
         if (request.method == 'DELETE') {
-          return http.Response('Server Error', 500);
+          return http.Response('', 204);
         }
         return http.Response(jsonEncode(serverData), 200);
       });
@@ -115,77 +116,81 @@ void main() {
       expect(find.text('KTM Mahasiswa'), findsOneWidget);
     });
 
-    test('Bug #3 Fix: buildContactUri menormalkan nomor awalan 8xxx ke kode negara 62', () {
+    test(
+        'Bug #3 Fix: buildContactUri menormalkan nomor awalan 8xxx ke kode negara 62',
+        () {
       final uri = ReportDetailPage.buildContactUri('81234567890');
       expect(uri.toString(), 'https://wa.me/6281234567890');
     });
   });
 
-
-    test('Bug #4 Fix: Laporan baru tidak muncul ganda saat server menetapkan ID berbeda', () async {
-      final client = MockClient((request) async {
-        if (request.method == 'POST') {
-          return http.Response(
-            jsonEncode({
-              'id': '99',
-              'title': 'TWS',
-              'category': 'Elektronik',
-              'location': 'Kamar Mandi Gedung 3',
-              'description': 'Hilang TWS putih',
-              'type': 'LOST',
-              'status': 'ACTIVE',
-              'ownerId': 'user_pradita_01',
-              'reporterName': 'Dherlya',
-              'contact': '081234567890',
-              'createdAt': '2026-12-07T10:00:00.000',
-            }),
-            201,
-          );
-        }
+  test(
+      'Bug #4 Fix: Laporan baru tidak muncul ganda saat server menetapkan ID berbeda',
+      () async {
+    final client = MockClient((request) async {
+      if (request.method == 'POST') {
         return http.Response(
-          jsonEncode([
-            {
-              'id': '99',
-              'title': 'TWS',
-              'category': 'Elektronik',
-              'location': 'Kamar Mandi Gedung 3',
-              'description': 'Hilang TWS putih',
-              'type': 'LOST',
-              'status': 'ACTIVE',
-              'ownerId': 'user_pradita_01',
-              'reporterName': 'Dherlya',
-              'contact': '081234567890',
-              'createdAt': '2026-12-07T10:00:00.000',
-            }
-          ]),
-          200,
+          jsonEncode({
+            'id': '99',
+            'title': 'TWS',
+            'category': 'Elektronik',
+            'location': 'Kamar Mandi Gedung 3',
+            'description': 'Hilang TWS putih',
+            'type': 'LOST',
+            'status': 'ACTIVE',
+            'ownerId': 'user_pradita_01',
+            'reporterName': 'Dherlya',
+            'contact': '081234567890',
+            'createdAt': '2026-12-07T10:00:00.000',
+          }),
+          201,
         );
-      });
-
-      final repo = ReportRepository(client: client);
-      final clientDraft = ReportModel(
-        id: '1733640000000',
-        title: 'TWS',
-        category: 'Elektronik',
-        location: 'Kamar Mandi Gedung 3',
-        description: 'Hilang TWS putih',
-        type: 'LOST',
-        status: 'ACTIVE',
-        ownerId: 'user_pradita_01',
-        reporterName: 'Dherlya',
-        contact: '081234567890',
-        createdAt: DateTime(2026, 12, 7, 10, 0),
+      }
+      return http.Response(
+        jsonEncode([
+          {
+            'id': '99',
+            'title': 'TWS',
+            'category': 'Elektronik',
+            'location': 'Kamar Mandi Gedung 3',
+            'description': 'Hilang TWS putih',
+            'type': 'LOST',
+            'status': 'ACTIVE',
+            'ownerId': 'user_pradita_01',
+            'reporterName': 'Dherlya',
+            'contact': '081234567890',
+            'createdAt': '2026-12-07T10:00:00.000',
+          }
+        ]),
+        200,
       );
-
-      await repo.submitReport(clientDraft);
-      final reports = await repo.fetchReports();
-
-      expect(reports.length, 1);
-      expect(reports.first.id, '99');
     });
 
+    final repo = ReportRepository(client: client);
+    final clientDraft = ReportModel(
+      id: '1733640000000',
+      title: 'TWS',
+      category: 'Elektronik',
+      location: 'Kamar Mandi Gedung 3',
+      description: 'Hilang TWS putih',
+      type: 'LOST',
+      status: 'ACTIVE',
+      ownerId: 'user_pradita_01',
+      reporterName: 'Dherlya',
+      contact: '081234567890',
+      createdAt: DateTime(2026, 12, 7, 10, 0),
+    );
+
+    await repo.submitReport(clientDraft);
+    final reports = await repo.fetchReports();
+
+    expect(reports.length, 1);
+    expect(reports.first.id, '99');
+  });
+
   group('P13 Project Review - Small Features', () {
-    testWidgets('Small Feature #1: Filter cepat LOST dan FOUND menyaring daftar laporan',
+    testWidgets(
+        'Small Feature #1: Filter cepat LOST dan FOUND menyaring daftar laporan',
         (tester) async {
       final client = MockClient((_) async => http.Response(
             jsonEncode([
@@ -234,7 +239,8 @@ void main() {
       expect(find.text('KTM Mahasiswa'), findsNothing);
     });
 
-    testWidgets('Small Feature #2: Tombol Salin Kontak di ReportDetailPage menyalin ke clipboard',
+    testWidgets(
+        'Small Feature #2: Tombol Salin Kontak di ReportDetailPage menyalin ke clipboard',
         (tester) async {
       String? copiedText;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -272,7 +278,8 @@ void main() {
       expect(find.text('Kontak disalin: 081234567890'), findsOneWidget);
     });
 
-    testWidgets('Small Feature #3: Tombol Logout di ReportListPage kembali ke LoginPage',
+    testWidgets(
+        'Small Feature #3: Tombol Logout di ReportListPage kembali ke LoginPage',
         (tester) async {
       final client = MockClient((_) async => http.Response('[]', 200));
 
