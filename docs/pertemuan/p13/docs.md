@@ -36,3 +36,11 @@ Peninjauan kode dilakukan pada modul fitur (`lib/features/auth/` dan `lib/featur
    - Menyimpan waktu kedaluwarsa sesi (`prafind_auth_expires_at_v1`) dengan pilihan durasi **5, 15, atau 30 menit** sehingga sesi tetap aktif saat halaman di-*refresh* (`Cmd+R` / `F5`) selama belum kedaluwarsa.
 3. **Login Cepat Fingerprint (`LoginPage` & `AuthSessionService`):**
    - Setelah login pertama berhasil, opsi **Login Cepat Fingerprint** aktif pada `LoginPage` untuk masuk kembali secara instan tanpa mengetik ulang kredensial.
+
+## 5. Peningkatan Autentikasi: Validasi Database User, Registrasi Wajib, Auto-Login 15 Menit, & Fingerprint
+1. **Validasi Database Pengguna (`AuthSessionService` & `LoginPage`):**
+   - Memeriksa keberadaan email Pradita (`@student.pradita.ac.id` / `@pradita.ac.id`) pada endpoint `/users` sebelum mengizinkan akses masuk.
+2. **Pendaftaran Wajib ke Database (`registerUser`):**
+   - Jika email belum terdaftar di database, pengguna diarahkan ke formulir **Daftar Akun** untuk menyimpan Nama Lengkap, Email Pradita, dan Password ke database (`/users`), lalu wajib login ulang untuk memvalidasi kredensial terhadap database.
+3. **Auto-Login Default 15 Menit & Login Cepat Fingerprint:**
+   - Sesi login otomatis bertahan selama **15 menit** saat halaman di-*refresh*, dan setelah sesi berakhir atau logout, mahasiswa dapat masuk kembali secara instan menggunakan tombol **Login Cepat Fingerprint**.
