@@ -101,7 +101,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Sebelum login, tombol fingerprint belum muncul
+      // Logo Pradita Find tampil, dropdown durasi tidak ditampilkan (default 15 menit), & tombol fingerprint belum muncul
+      expect(find.byKey(const Key('pradita_find_logo')), findsOneWidget);
+      expect(find.byKey(const Key('session_duration_dropdown')), findsNothing);
       expect(find.byKey(const Key('fingerprint_login_button')), findsNothing);
 
       // Coba email non-Pradita -> muncul pesan validasi

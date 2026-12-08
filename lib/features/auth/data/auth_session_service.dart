@@ -172,7 +172,7 @@ class AuthSessionService {
     if (enrolledEmail == null) return false;
 
     final prefs = await SharedPreferences.getInstance();
-    final duration = sessionMinutes ?? await getPreferredSessionMinutes();
+    final duration = sessionMinutes ?? defaultSessionMinutes;
     await _startSession(
       prefs: prefs,
       email: enrolledEmail,

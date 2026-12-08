@@ -25,7 +25,6 @@ class _LoginPageState extends State<LoginPage> {
   bool _obscurePassword = true;
   bool _enableFingerprint = true;
   bool _isLoading = false;
-  int _selectedDurationMinutes = AuthSessionService.defaultSessionMinutes;
   String? _enrolledFingerprintEmail;
   String? _errorMessage;
 
@@ -37,7 +36,6 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _initSessionState() async {
-    final preferredMinutes = await _authService.getPreferredSessionMinutes();
     final enrolledEmail = await _authService.getEnrolledFingerprintEmail();
     final hasSession =
         widget.autoRedirect ? await _authService.hasValidSession() : false;
@@ -52,7 +50,6 @@ class _LoginPageState extends State<LoginPage> {
     }
 
     setState(() {
-      _selectedDurationMinutes = preferredMinutes;
       _enrolledFingerprintEmail = enrolledEmail;
       if (enrolledEmail != null && _emailController.text.isEmpty) {
         _emailController.text = enrolledEmail;
@@ -75,7 +72,7 @@ class _LoginPageState extends State<LoginPage> {
     final error = await _authService.loginWithEmailPassword(
       email: _emailController.text,
       password: _passwordController.text,
-      sessionMinutes: _selectedDurationMinutes,
+      sessionMinutes: AuthSessionService.defaultSessionMinutes,
       enableFingerprint: _enableFingerprint,
     );
 
@@ -151,7 +148,7 @@ class _LoginPageState extends State<LoginPage> {
     }
 
     final success = await _authService.completeFingerprintLogin(
-      sessionMinutes: _selectedDurationMinutes,
+      sessionMinutes: AuthSessionService.defaultSessionMinutes,
     );
     if (!mounted) return;
     setState(() => _isLoading = false);
@@ -186,10 +183,18 @@ class _LoginPageState extends State<LoginPage> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(
-                        Icons.manage_search_rounded,
-                        size: 56,
-                        color: Colors.blue,
+                      Center(
+                        child: Image.asset(
+                          'assets/images/logo_prafind.png',
+                          key: const Key('pradita_find_logo'),
+                          height: 84,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.manage_search_rounded,
+                            size: 64,
+                            color: Colors.blue,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       const Text(
@@ -273,30 +278,7 @@ class _LoginPageState extends State<LoginPage> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<int>(
-                        key: const Key('session_duration_dropdown'),
-                        initialValue: _selectedDurationMinutes,
-                        decoration: const InputDecoration(
-                          labelText: 'Durasi Auto-Login',
-                          prefixIcon: Icon(Icons.timer_outlined),
-                          border: OutlineInputBorder(),
-                        ),
-                        items: AuthSessionService.availableDurationsMinutes
-                            .map(
-                              (minutes) => DropdownMenuItem<int>(
-                                value: minutes,
-                                child: Text('$minutes Menit'),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _selectedDurationMinutes = val);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 12),
                       SwitchListTile(
                         key: const Key('enable_fingerprint_switch'),
                         contentPadding: EdgeInsets.zero,
