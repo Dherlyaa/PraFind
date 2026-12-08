@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -9,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/utils/app_logger.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/snackbar_helper.dart';
 import '../../../auth/domain/auth_session.dart';
 import '../../domain/report_model.dart';
@@ -27,12 +26,14 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
   final _titleController = TextEditingController();
   final _locationController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final _reporterNameController = TextEditingController(text: AuthSession.currentUserName);
+  final _reporterNameController =
+      TextEditingController(text: AuthSession.currentUserName);
   final _contactController = TextEditingController();
   final _picker = ImagePicker();
 
   String _selectedType = 'LOST';
   String _selectedCategory = 'Elektronik';
+  DateTime _eventDate = DateTime.now();
   XFile? _imageFile;
   bool _isLocationLoading = false;
   bool _isPickingImage = false;
@@ -52,13 +53,20 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     setState(() => _isPickingImage = true);
     AppLogger.info('CreateReport', 'Membuka pemilih gambar (${source.name})');
     try {
-      final pickedFile = await _picker.pickImage(source: source, imageQuality: 70);
+      final pickedFile = await _picker.pickImage(
+        source: source,
+        imageQuality: 55,
+        maxWidth: 640,
+        maxHeight: 640,
+      );
       if (!mounted) return;
       if (pickedFile != null) {
-        AppLogger.info('CreateReport', 'Gambar berhasil dipilih: ${pickedFile.name}');
+        AppLogger.info(
+            'CreateReport', 'Gambar berhasil dipilih: ${pickedFile.name}');
         setState(() => _imageFile = pickedFile);
       } else {
-        AppLogger.info('CreateReport', 'Pengambilan gambar dibatalkan pengguna');
+        AppLogger.info(
+            'CreateReport', 'Pengambilan gambar dibatalkan pengguna');
       }
     } catch (e, stackTrace) {
       AppLogger.error(
@@ -86,7 +94,8 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
         'Lokasi GPS berhasil didapatkan (koordinat disamarkan)',
       );
       setState(() {
-        _locationController.text = '${position.latitude}, ${position.longitude}';
+        _locationController.text =
+            'Area (${position.latitude.toStringAsFixed(2)}, ${position.longitude.toStringAsFixed(2)})';
       });
     } catch (e, stackTrace) {
       AppLogger.error(
@@ -125,6 +134,97 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
   Future<void> _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Periksa laporanmu'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _previewRow('Jenis',
+                  _selectedType == 'LOST' ? 'Kehilangan' : 'Ditemukan'),
+              _previewRow('Barang', _titleController.text.trim()),
+              _previewRow('Kategori', _selectedCategory),
+              _previewRow('Lokasi', _locationController.text.trim()),
+              _previewRow('Tanggal kejadian', _formatDate(_eventDate)),
+              _previewRow('Pelapor', _reporterNameController.text.trim()),
+              _previewRow('Kontak', _contactController.text.trim()),
+              if (_imageFile != null) ...[
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image(
+                    image: kIsWeb
+                        ? NetworkImage(_imageFile!.path)
+                        : FileImage(File(_imageFile!.path)) as ImageProvider,
+                    height: 140,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Perbaiki'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.send_rounded),
+            label: const Text('Kirim laporan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _saveReport();
+  }
+
+  Widget _previewRow(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+                width: 112,
+                child:
+                    Text(label, style: const TextStyle(color: Colors.black54))),
+            Expanded(
+                child: Text(value,
+                    style: const TextStyle(fontWeight: FontWeight.w600))),
+          ],
+        ),
+      );
+
+  String _formatDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+  Future<void> _selectEventDate() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _eventDate.isAfter(now) ? now : _eventDate,
+      firstDate: DateTime(2000),
+      lastDate: now,
+      helpText: 'Pilih tanggal kehilangan atau penemuan',
+    );
+    if (selected != null && mounted) setState(() => _eventDate = selected);
+  }
+
+  Future<void> _saveReport() async {
+    String? imageData;
+    try {
+      imageData = await _encodeImageAsDataUrl(_imageFile);
+    } on FormatException catch (error) {
+      if (mounted) showAppSnackBar(context, error.message);
+      return;
+    }
+
     // Menyimpan foto (_imageFile), pemilik, dan kontak pelapor ke ReportModel (Issues #7, #10, #11)
     final report = ReportModel(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -134,71 +234,71 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       description: _descriptionController.text.trim(),
       type: _selectedType,
       status: ReportStatus.active.value,
-      imagePath: await _encodeImageAsDataUrl(_imageFile),
+      imagePath: imageData,
       ownerId: AuthSession.currentUserId,
       reporterName: _reporterNameController.text.trim(),
       contact: _contactController.text.trim(),
       createdAt: DateTime.now(),
+      eventDate: _eventDate,
     );
 
     AppLogger.info(
       'CreateReport',
       'Mengirim laporan baru: "${report.title}" (${report.category})',
     );
-    final success = await ref.read(createReportProvider.notifier).submitReport(report);
+    final success =
+        await ref.read(createReportProvider.notifier).submitReport(report);
     if (!mounted) return;
 
     if (success) {
-      AppLogger.info('CreateReport', 'Laporan berhasil disimpan (id: ${report.id})');
+      AppLogger.info(
+          'CreateReport', 'Laporan berhasil disimpan (id: ${report.id})');
       showAppSnackBar(context, 'Laporan Berhasil Dikirim!');
       Navigator.pop(context);
     } else {
-      AppLogger.error('CreateReport', 'Gagal menyimpan laporan (id: ${report.id})');
-      showAppSnackBar(context, 'Gagal menyimpan laporan. Coba lagi.');
+      AppLogger.error(
+          'CreateReport', 'Gagal menyimpan laporan (id: ${report.id})');
+      final errorMessage = ref.read(createReportProvider).errorMessage;
+      showAppSnackBar(
+        context,
+        errorMessage.isEmpty
+            ? 'Gagal menyimpan laporan. Coba lagi.'
+            : errorMessage,
+      );
     }
   }
-
 
   Future<String?> _encodeImageAsDataUrl(XFile? file) async {
     if (file == null) return null;
     try {
       final rawBytes = await file.readAsBytes();
-      if (rawBytes.isEmpty) return file.path;
-
-      Uint8List outputBytes = rawBytes;
-      String mimeType = 'image/jpeg';
-      try {
-        final codec = await ui.instantiateImageCodec(
-          rawBytes,
-          targetWidth: 320,
-        );
-        final frame = await codec.getNextFrame();
-        final byteData =
-            await frame.image.toByteData(format: ui.ImageByteFormat.png);
-        frame.image.dispose();
-        codec.dispose();
-        if (byteData != null) {
-          outputBytes = byteData.buffer.asUint8List();
-          mimeType = 'image/png';
-        }
-      } catch (_) {
-        final lowerName = file.name.toLowerCase();
-        if (lowerName.endsWith('.png')) {
-          mimeType = 'image/png';
-        } else if (lowerName.endsWith('.webp')) {
-          mimeType = 'image/webp';
-        }
+      if (rawBytes.isEmpty) {
+        throw const FormatException('Foto kosong atau tidak dapat dibaca.');
       }
 
-      return 'data:$mimeType;base64,${base64Encode(outputBytes)}';
+      if (rawBytes.length > 350 * 1024) {
+        throw const FormatException(
+            'Foto masih terlalu besar (maksimal 350 KB). Pilih atau potong foto lain.');
+      }
+      final lowerName = file.name.toLowerCase();
+      final mimeType = lowerName.endsWith('.png')
+          ? 'image/png'
+          : lowerName.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg';
+      return 'data:$mimeType;base64,${base64Encode(rawBytes)}';
+    } on FormatException {
+      rethrow;
     } catch (_) {
-      return file.path;
+      throw const FormatException(
+          'Foto tidak dapat diproses. Coba pilih foto lain.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isSubmitting = ref.watch(createReportProvider).status == FormSubmitStatus.submitting;
+    final isSubmitting =
+        ref.watch(createReportProvider).status == FormSubmitStatus.submitting;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -214,15 +314,20 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1100),
                   child: SingleChildScrollView(
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.all(16.0),
                     child: isWideScreen
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(flex: 3, child: _buildFormInputs(isSubmitting)),
+                              Expanded(
+                                  flex: 3,
+                                  child: _buildFormInputs(isSubmitting)),
                               const SizedBox(width: 32),
-                              Expanded(flex: 2, child: _buildFormActions(isSubmitting)),
+                              Expanded(
+                                  flex: 2,
+                                  child: _buildFormActions(isSubmitting)),
                             ],
                           )
                         : Column(
@@ -258,74 +363,130 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
               : (selection) => setState(() => _selectedType = selection.first),
         ),
         const SizedBox(height: 16),
-        TextFormField(
-          key: const Key('title_input'),
-          controller: _titleController,
-          enabled: !isSubmitting,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Nama Barang',
-            helperText: 'Contoh: KTM, Charger, Dompet',
-            border: OutlineInputBorder(),
-          ),
-          validator: ReportValidator.validateTitle,
+        _sectionCard(
+          title: 'Detail barang',
+          subtitle: 'Ceritakan barang yang hilang atau ditemukan.',
+          child: Column(children: [
+            TextFormField(
+              key: const Key('title_input'),
+              controller: _titleController,
+              enabled: !isSubmitting,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Nama barang',
+                helperText: 'Contoh: KTM, charger, atau dompet',
+              ),
+              validator: ReportValidator.validateTitle,
+            ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedCategory,
+              decoration: const InputDecoration(labelText: 'Kategori'),
+              items: ['Elektronik', 'Dokumen', 'Kunci', 'Pakaian']
+                  .map((cat) => DropdownMenuItem(value: cat, child: Text(cat)))
+                  .toList(),
+              onChanged: isSubmitting
+                  ? null
+                  : (val) => setState(() => _selectedCategory = val!),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              key: const Key('description_input'),
+              controller: _descriptionController,
+              enabled: !isSubmitting,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Ciri-ciri barang',
+                helperText: 'Tambahkan warna, merek, atau tanda khusus.',
+              ),
+              validator: ReportValidator.validateDescription,
+            ),
+          ]),
         ),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
-          initialValue: _selectedCategory,
-          decoration: const InputDecoration(
-            labelText: 'Kategori',
-            border: OutlineInputBorder(),
-          ),
-          items: ['Elektronik', 'Dokumen', 'Kunci', 'Pakaian']
-              .map((cat) => DropdownMenuItem(value: cat, child: Text(cat)))
-              .toList(),
-          onChanged: isSubmitting ? null : (val) => setState(() => _selectedCategory = val!),
+        const SizedBox(height: 14),
+        _sectionCard(
+          title: 'Lokasi & tanggal',
+          subtitle: 'Kapan dan di mana barang terakhir terlihat?',
+          child: Column(children: [
+            _buildLocationField(isSubmitting),
+            const SizedBox(height: 14),
+            _buildEventDateField(isSubmitting),
+          ]),
         ),
-        const SizedBox(height: 16),
-        _buildLocationField(isSubmitting),
-        const SizedBox(height: 16),
-        TextFormField(
-          key: const Key('description_input'),
-          controller: _descriptionController,
-          enabled: !isSubmitting,
-          maxLines: 3,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Deskripsi',
-            helperText: 'Jelaskan ciri-ciri barang secara detail',
-            border: OutlineInputBorder(),
-          ),
-          validator: ReportValidator.validateDescription,
-        ),
-        const SizedBox(height: 16),
-        TextFormField(
-          key: const Key('reporter_name_input'),
-          controller: _reporterNameController,
-          enabled: !isSubmitting,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Nama Pelapor',
-            border: OutlineInputBorder(),
-          ),
-          validator: ReportValidator.validateReporterName,
-        ),
-        const SizedBox(height: 16),
-        TextFormField(
-          key: const Key('contact_input'),
-          controller: _contactController,
-          enabled: !isSubmitting,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            labelText: 'Kontak Pelapor (WhatsApp / Email / @IG)',
-            helperText: 'Contoh: 081234567890 atau nama@student.pradita.ac.id',
-            border: OutlineInputBorder(),
-          ),
-          validator: ReportValidator.validateContact,
+        const SizedBox(height: 14),
+        _sectionCard(
+          title: 'Kontak pelapor',
+          subtitle: 'Kontak ini ditampilkan agar pemilik dapat menghubungi.',
+          child: Column(children: [
+            TextFormField(
+              key: const Key('reporter_name_input'),
+              controller: _reporterNameController,
+              enabled: !isSubmitting,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Nama pelapor'),
+              validator: ReportValidator.validateReporterName,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              key: const Key('contact_input'),
+              controller: _contactController,
+              enabled: !isSubmitting,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                labelText: 'WhatsApp, email, atau @Instagram',
+                helperText:
+                    'Contoh: 081234567890 atau nama@student.pradita.ac.id',
+              ),
+              validator: ReportValidator.validateContact,
+            ),
+          ]),
         ),
       ],
     );
   }
+
+  Widget _sectionCard(
+          {required String title,
+          required String subtitle,
+          required Widget child}) =>
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: PraFindColors.border),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: PraFindColors.ink)),
+          const SizedBox(height: 4),
+          Text(subtitle,
+              style: const TextStyle(color: PraFindColors.muted, fontSize: 12)),
+          const SizedBox(height: 16),
+          child,
+        ]),
+      );
+
+  Widget _buildEventDateField(bool isSubmitting) => InkWell(
+        key: const Key('event_date_picker'),
+        onTap: isSubmitting ? null : _selectEventDate,
+        borderRadius: BorderRadius.circular(16),
+        child: InputDecorator(
+          decoration: const InputDecoration(
+            labelText: 'Tanggal kejadian',
+            prefixIcon: Icon(Icons.calendar_month_outlined),
+            helperText: 'Pilih tanggal barang hilang atau ditemukan.',
+          ),
+          child: Row(children: [
+            Expanded(child: Text(_formatDate(_eventDate))),
+            const Icon(Icons.edit_calendar_outlined, size: 20),
+          ]),
+        ),
+      );
 
   Widget _buildLocationField(bool isSubmitting) {
     return Row(
@@ -339,7 +500,8 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
               labelText: 'Lokasi Kejadian',
-              helperText: 'Gunakan tombol di samping untuk akurasi',
+              helperText:
+                  'Lokasi GPS hanya perkiraan; tambahkan nama gedung atau lantai.',
               border: OutlineInputBorder(),
             ),
             validator: ReportValidator.validateLocation,
@@ -349,9 +511,13 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
         Padding(
           padding: const EdgeInsets.only(top: 4.0),
           child: IconButton.filledTonal(
-            onPressed: _isLocationLoading || isSubmitting ? null : _getCurrentLocation,
+            onPressed:
+                _isLocationLoading || isSubmitting ? null : _getCurrentLocation,
             icon: _isLocationLoading
-                ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.my_location),
             tooltip: 'Gunakan lokasi saat ini',
           ),
@@ -370,21 +536,28 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             TextButton.icon(
-              onPressed: isSubmitting || _isPickingImage ? null : () => _pickImage(ImageSource.camera),
+              onPressed: isSubmitting || _isPickingImage
+                  ? null
+                  : () => _pickImage(ImageSource.camera),
               icon: const Icon(Icons.camera_alt),
               label: const Text('Kamera'),
             ),
             TextButton.icon(
-              onPressed: isSubmitting || _isPickingImage ? null : () => _pickImage(ImageSource.gallery),
+              onPressed: isSubmitting || _isPickingImage
+                  ? null
+                  : () => _pickImage(ImageSource.gallery),
               icon: const Icon(Icons.photo),
               label: const Text('Galeri'),
             ),
             if (_imageFile != null)
               TextButton.icon(
                 key: const Key('remove_image_button'),
-                onPressed: isSubmitting ? null : () => setState(() => _imageFile = null),
+                onPressed: isSubmitting
+                    ? null
+                    : () => setState(() => _imageFile = null),
                 icon: const Icon(Icons.delete_outline, color: Colors.red),
-                label: const Text('Hapus Foto', style: TextStyle(color: Colors.red)),
+                label: const Text('Hapus Foto',
+                    style: TextStyle(color: Colors.red)),
               ),
           ],
         ),
@@ -427,7 +600,8 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
                 SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
                 ),
                 SizedBox(width: 12),
                 Text('Menyimpan...'),

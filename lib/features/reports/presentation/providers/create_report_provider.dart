@@ -39,9 +39,11 @@ class CreateReportNotifier extends StateNotifier<CreateReportState> {
       ref.read(reportListProvider.notifier).loadReports();
       return true;
     } catch (e) {
+      final message = e.toString().replaceFirst('Exception: ', '').trim();
       state = state.copyWith(
         status: FormSubmitStatus.error,
-        errorMessage: 'Gagal mengirim laporan.',
+        errorMessage:
+            message.isEmpty ? 'Gagal menyimpan laporan. Coba lagi.' : message,
       );
       return false;
     }

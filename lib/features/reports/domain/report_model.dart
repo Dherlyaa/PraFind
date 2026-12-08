@@ -8,7 +8,9 @@ enum ReportStatus {
 
   static ReportStatus fromString(String? raw) {
     final normalized = (raw ?? 'ACTIVE').trim().toUpperCase();
-    if (normalized == 'RESOLVED' || normalized == 'CLOSED' || normalized == 'DONE') {
+    if (normalized == 'RESOLVED' ||
+        normalized == 'CLOSED' ||
+        normalized == 'DONE') {
       return ReportStatus.resolved;
     }
     // Menormalkan status lama 'OPEN' menjadi active agar tombol selesai muncul
@@ -32,6 +34,7 @@ class ReportModel {
   final String reporterName;
   final String contact;
   final DateTime createdAt;
+  final DateTime eventDate;
 
   ReportModel({
     required this.id,
@@ -46,8 +49,10 @@ class ReportModel {
     this.reporterName = 'Mahasiswa Pradita',
     this.contact = '081234567890',
     DateTime? createdAt,
+    DateTime? eventDate,
   })  : status = ReportStatus.fromString(status).value,
-        createdAt = createdAt ?? DateTime(2026, 11, 27, 9, 0);
+        createdAt = createdAt ?? DateTime.now(),
+        eventDate = eventDate ?? createdAt ?? DateTime.now();
 
   ReportStatus get statusEnum => ReportStatus.fromString(status);
   bool get isActive => statusEnum == ReportStatus.active;
@@ -72,6 +77,7 @@ class ReportModel {
     String? reporterName,
     String? contact,
     DateTime? createdAt,
+    DateTime? eventDate,
   }) {
     return ReportModel(
       id: id ?? this.id,
@@ -86,6 +92,7 @@ class ReportModel {
       reporterName: reporterName ?? this.reporterName,
       contact: contact ?? this.contact,
       createdAt: createdAt ?? this.createdAt,
+      eventDate: eventDate ?? this.eventDate,
     );
   }
 
@@ -97,6 +104,7 @@ class ReportModel {
 
     final rawImage = json['imagePath'] ?? json['imageUrl'];
     final rawCreatedAt = json['createdAt']?.toString();
+    final rawEventDate = json['eventDate']?.toString();
 
     return ReportModel(
       id: json['id'].toString(),
@@ -111,6 +119,7 @@ class ReportModel {
       reporterName: json['reporterName']?.toString() ?? 'Mahasiswa Pradita',
       contact: json['contact']?.toString() ?? '081234567890',
       createdAt: rawCreatedAt != null ? DateTime.tryParse(rawCreatedAt) : null,
+      eventDate: rawEventDate != null ? DateTime.tryParse(rawEventDate) : null,
     );
   }
 
@@ -128,6 +137,7 @@ class ReportModel {
       'reporterName': reporterName,
       'contact': contact,
       'createdAt': createdAt.toIso8601String(),
+      'eventDate': eventDate.toIso8601String(),
     };
   }
 }

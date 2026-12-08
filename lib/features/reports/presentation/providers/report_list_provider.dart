@@ -15,6 +15,8 @@ class ReportListState {
   // Filter tipe & status laporan (Pertemuan 13 - Add Small Features)
   final String selectedTypeFilter;
   final String selectedStatusFilter;
+  final String selectedCategoryFilter;
+  final String selectedLocationFilter;
 
   ReportListState({
     required this.status,
@@ -23,12 +25,16 @@ class ReportListState {
     this.currentQuery = '',
     this.selectedTypeFilter = 'ALL',
     this.selectedStatusFilter = 'ALL',
+    this.selectedCategoryFilter = 'ALL',
+    this.selectedLocationFilter = 'ALL',
   });
 
   bool get hasActiveFilter =>
       currentQuery.trim().isNotEmpty ||
       selectedTypeFilter != 'ALL' ||
-      selectedStatusFilter != 'ALL';
+      selectedStatusFilter != 'ALL' ||
+      selectedCategoryFilter != 'ALL' ||
+      selectedLocationFilter != 'ALL';
 
   ReportListState copyWith({
     ListStatus? status,
@@ -37,6 +43,8 @@ class ReportListState {
     String? currentQuery,
     String? selectedTypeFilter,
     String? selectedStatusFilter,
+    String? selectedCategoryFilter,
+    String? selectedLocationFilter,
   }) {
     return ReportListState(
       status: status ?? this.status,
@@ -45,6 +53,10 @@ class ReportListState {
       currentQuery: currentQuery ?? this.currentQuery,
       selectedTypeFilter: selectedTypeFilter ?? this.selectedTypeFilter,
       selectedStatusFilter: selectedStatusFilter ?? this.selectedStatusFilter,
+      selectedCategoryFilter:
+          selectedCategoryFilter ?? this.selectedCategoryFilter,
+      selectedLocationFilter:
+          selectedLocationFilter ?? this.selectedLocationFilter,
     );
   }
 }
@@ -76,6 +88,8 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
       _lastFetchedReports,
       normalized,
       state.selectedStatusFilter,
+      state.selectedCategoryFilter,
+      state.selectedLocationFilter,
     );
     state = state.copyWith(
       selectedTypeFilter: normalized,
@@ -90,6 +104,8 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
       _lastFetchedReports,
       state.selectedTypeFilter,
       normalized,
+      state.selectedCategoryFilter,
+      state.selectedLocationFilter,
     );
     state = state.copyWith(
       selectedStatusFilter: normalized,
@@ -98,12 +114,42 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
     );
   }
 
+  void setCategoryFilter(String value) {
+    final normalized = value.trim();
+    final filtered = _applyFilters(
+        _lastFetchedReports,
+        state.selectedTypeFilter,
+        state.selectedStatusFilter,
+        normalized,
+        state.selectedLocationFilter);
+    state = state.copyWith(
+        selectedCategoryFilter: normalized,
+        status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
+        reports: filtered);
+  }
+
+  void setLocationFilter(String value) {
+    final normalized = value.trim();
+    final filtered = _applyFilters(
+        _lastFetchedReports,
+        state.selectedTypeFilter,
+        state.selectedStatusFilter,
+        state.selectedCategoryFilter,
+        normalized);
+    state = state.copyWith(
+        selectedLocationFilter: normalized,
+        status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
+        reports: filtered);
+  }
+
   void resetFilters() {
     _debounceTimer?.cancel();
     state = state.copyWith(
       currentQuery: '',
       selectedTypeFilter: 'ALL',
       selectedStatusFilter: 'ALL',
+      selectedCategoryFilter: 'ALL',
+      selectedLocationFilter: 'ALL',
     );
     loadReports(query: '');
   }
@@ -112,13 +158,19 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
     List<ReportModel> source,
     String typeFilter,
     String statusFilter,
+    String categoryFilter,
+    String locationFilter,
   ) {
     return source.where((item) {
       final matchesType =
           typeFilter == 'ALL' || item.type.toUpperCase() == typeFilter;
-      final matchesStatus = statusFilter == 'ALL' ||
-          item.status.toUpperCase() == statusFilter;
-      return matchesType && matchesStatus;
+      final matchesStatus =
+          statusFilter == 'ALL' || item.status.toUpperCase() == statusFilter;
+      final matchesCategory = categoryFilter == 'ALL' ||
+          item.category.toLowerCase() == categoryFilter.toLowerCase();
+      final matchesLocation = locationFilter == 'ALL' ||
+          item.location.toLowerCase() == locationFilter.toLowerCase();
+      return matchesType && matchesStatus && matchesCategory && matchesLocation;
     }).toList();
   }
 
@@ -140,6 +192,8 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
         result,
         state.selectedTypeFilter,
         state.selectedStatusFilter,
+        state.selectedCategoryFilter,
+        state.selectedLocationFilter,
       );
 
       if (filtered.isEmpty) {
@@ -149,7 +203,8 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
       }
     } catch (e) {
       if (!mounted || requestId != _latestRequestId) return;
-      state = state.copyWith(status: ListStatus.error, errorMessage: e.toString());
+      state =
+          state.copyWith(status: ListStatus.error, errorMessage: e.toString());
     }
   }
 
@@ -159,6 +214,11 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
   Future<void> markAsResolved(ReportModel report) async {
     final updatedReport = report.copyWith(status: ReportStatus.resolved.value);
     await repository.updateReport(updatedReport);
+    await loadReports(query: state.currentQuery);
+  }
+
+  Future<void> updateReport(ReportModel report) async {
+    await repository.updateReport(report);
     await loadReports(query: state.currentQuery);
   }
 

@@ -11,6 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^2.5.1
+  crypto: ^3.0.7
   geocoding: ^5.0.0
   geolocator: ^14.1.2
   http: ^1.6.0
