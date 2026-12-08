@@ -31,7 +31,7 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     AuthSession.resetToDefault();
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => const LoginPage()),
+      MaterialPageRoute(builder: (_) => const LoginPage(autoRedirect: false)),
     );
   }
 

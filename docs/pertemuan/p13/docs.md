@@ -28,3 +28,11 @@ Peninjauan kode dilakukan pada modul fitur (`lib/features/auth/` dan `lib/featur
 - `flutter analyze --no-fatal-infos`: 0 galat (*No issues found*).
 - `flutter test test/features/reports/p13_review_fixes_features_test.dart`: Lulus seluruh 7 pengujian *bug fix* & *small features*.
 - `flutter test`: Seluruh 223 unit & widget test lulus.
+
+## 5. Peningkatan Autentikasi: Email Pradita, Durasi Auto-Login, & Fingerprint
+1. **Validasi Email Pradita & Password (`AuthSessionService` & `LoginPage`):**
+   - Wajib menggunakan domain `@student.pradita.ac.id` atau `@pradita.ac.id` dengan password minimal 6 karakter.
+2. **Durasi Auto-Login (`AuthSessionService`):**
+   - Menyimpan waktu kedaluwarsa sesi (`prafind_auth_expires_at_v1`) dengan pilihan durasi **5, 15, atau 30 menit** sehingga sesi tetap aktif saat halaman di-*refresh* (`Cmd+R` / `F5`) selama belum kedaluwarsa.
+3. **Login Cepat Fingerprint (`LoginPage` & `AuthSessionService`):**
+   - Setelah login pertama berhasil, opsi **Login Cepat Fingerprint** aktif pada `LoginPage` untuk masuk kembali secara instan tanpa mengetik ulang kredensial.
