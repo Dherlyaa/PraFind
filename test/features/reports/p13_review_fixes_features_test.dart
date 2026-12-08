@@ -121,6 +121,69 @@ void main() {
     });
   });
 
+
+    test('Bug #4 Fix: Laporan baru tidak muncul ganda saat server menetapkan ID berbeda', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'POST') {
+          return http.Response(
+            jsonEncode({
+              'id': '99',
+              'title': 'TWS',
+              'category': 'Elektronik',
+              'location': 'Kamar Mandi Gedung 3',
+              'description': 'Hilang TWS putih',
+              'type': 'LOST',
+              'status': 'ACTIVE',
+              'ownerId': 'user_pradita_01',
+              'reporterName': 'Dherlya',
+              'contact': '081234567890',
+              'createdAt': '2026-12-07T10:00:00.000',
+            }),
+            201,
+          );
+        }
+        return http.Response(
+          jsonEncode([
+            {
+              'id': '99',
+              'title': 'TWS',
+              'category': 'Elektronik',
+              'location': 'Kamar Mandi Gedung 3',
+              'description': 'Hilang TWS putih',
+              'type': 'LOST',
+              'status': 'ACTIVE',
+              'ownerId': 'user_pradita_01',
+              'reporterName': 'Dherlya',
+              'contact': '081234567890',
+              'createdAt': '2026-12-07T10:00:00.000',
+            }
+          ]),
+          200,
+        );
+      });
+
+      final repo = ReportRepository(client: client);
+      final clientDraft = ReportModel(
+        id: '1733640000000',
+        title: 'TWS',
+        category: 'Elektronik',
+        location: 'Kamar Mandi Gedung 3',
+        description: 'Hilang TWS putih',
+        type: 'LOST',
+        status: 'ACTIVE',
+        ownerId: 'user_pradita_01',
+        reporterName: 'Dherlya',
+        contact: '081234567890',
+        createdAt: DateTime(2026, 12, 7, 10, 0),
+      );
+
+      await repo.submitReport(clientDraft);
+      final reports = await repo.fetchReports();
+
+      expect(reports.length, 1);
+      expect(reports.first.id, '99');
+    });
+
   group('P13 Project Review - Small Features', () {
     testWidgets('Small Feature #1: Filter cepat LOST dan FOUND menyaring daftar laporan',
         (tester) async {

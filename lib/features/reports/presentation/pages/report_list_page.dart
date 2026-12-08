@@ -256,6 +256,7 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     return RefreshIndicator(
       onRefresh: () => ref.read(reportListProvider.notifier).loadReports(),
       child: ListView.builder(
+        padding: const EdgeInsets.only(bottom: 88),
         itemCount: state.reports.length,
         itemBuilder: (context, index) {
           final item = state.reports[index];

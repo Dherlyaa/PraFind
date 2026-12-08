@@ -122,7 +122,10 @@ class ReportRepository {
     }
 
     final current = await _readLocalCache();
-    current.removeWhere((item) => item.id == report.id);
+    final targetFingerprint = _reportFingerprint(report);
+    current.removeWhere((item) =>
+        item.id == report.id ||
+        _reportFingerprint(item) == targetFingerprint);
     current.insert(0, report);
     await _writeLocalCache(current);
     return true;
@@ -203,12 +206,31 @@ class ReportRepository {
       for (final item in remote)
         if (!deletedIds.contains(item.id)) item.id: item,
     };
+    final seenFingerprints = <String>{
+      for (final item in byId.values) _reportFingerprint(item),
+    };
     for (final localItem in local) {
-      if (!deletedIds.contains(localItem.id)) {
+      if (deletedIds.contains(localItem.id)) continue;
+      if (byId.containsKey(localItem.id)) {
         byId[localItem.id] = localItem;
+      } else {
+        final fp = _reportFingerprint(localItem);
+        if (!seenFingerprints.contains(fp)) {
+          byId[localItem.id] = localItem;
+          seenFingerprints.add(fp);
+        }
       }
     }
     return byId.values.toList();
+  }
+
+  String _reportFingerprint(ReportModel item) {
+    return '${item.title.trim().toLowerCase()}|'
+        '${item.category.trim().toLowerCase()}|'
+        '${item.location.trim().toLowerCase()}|'
+        '${item.type.trim().toUpperCase()}|'
+        '${item.description.trim().toLowerCase()}|'
+        '${item.reporterName.trim().toLowerCase()}';
   }
 
   Future<List<ReportModel>> _readLocalCache() async {
