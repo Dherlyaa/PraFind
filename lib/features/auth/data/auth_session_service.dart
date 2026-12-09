@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -88,6 +89,7 @@ class AuthSessionService {
   static const String _localUsersMirrorKey = 'prafind_users_db_mirror_v1';
 
   static const int defaultSessionMinutes = 15;
+  static const Duration _requestTimeout = Duration(seconds: 15);
   static const String defaultUsersEndpoint =
       'https://6ae42e2d933120ae20f98e78.mockapi.io/users';
 
@@ -157,45 +159,50 @@ class AuthSessionService {
 
   Future<List<DatabaseUserRecord>> fetchDatabaseUsers() async {
     try {
-      final response = await client.get(_usersUri());
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-        if (decoded is List) {
-          final localUsers = await _readLocalUsersMirror();
-          final localByEmail = {
-            for (final user in localUsers) user.email: user
-          };
-          final remoteUsers = decoded
-              .whereType<JsonObject>()
-              .map(DatabaseUserRecord.fromJson)
-              .where((u) => u.email.isNotEmpty)
-              .map((remote) {
-            final local = localByEmail[remote.email];
-            // Preserve local KDF data if a demo/mock endpoint omits fields
-            // from its response. Never fall back to a plaintext password.
-            if ((remote.passwordHash.isEmpty || remote.passwordSalt.isEmpty) &&
-                local != null &&
-                local.passwordHash.isNotEmpty &&
-                local.passwordSalt.isNotEmpty) {
-              return DatabaseUserRecord(
-                id: remote.id.isNotEmpty ? remote.id : local.id,
-                name: remote.name.isNotEmpty ? remote.name : local.name,
-                email: remote.email,
-                passwordHash: local.passwordHash,
-                passwordSalt: local.passwordSalt,
-                createdAt: remote.createdAt.isNotEmpty
-                    ? remote.createdAt
-                    : local.createdAt,
-              );
-            }
-            return remote;
-          }).toList();
-          await _writeLocalUsersMirror(remoteUsers);
-          return remoteUsers;
-        }
+      final response = await client.get(_usersUri()).timeout(_requestTimeout);
+      if (response.statusCode != 200) {
+        throw Exception('Server pengguna merespons HTTP ${response.statusCode}.');
       }
-    } catch (_) {}
-    return _readLocalUsersMirror();
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List) {
+        throw const FormatException('Format data pengguna dari server tidak valid.');
+      }
+
+      final localUsers = await _readLocalUsersMirror();
+      final localByEmail = {for (final user in localUsers) user.email: user};
+      final remoteUsers = decoded
+          .whereType<JsonObject>()
+          .map(DatabaseUserRecord.fromJson)
+          .where((user) => user.email.isNotEmpty)
+          .map((remote) {
+        final local = localByEmail[remote.email];
+        // Preserve local KDF data if a demo/mock endpoint omits fields
+        // from its response. Never fall back to a plaintext password.
+        if ((remote.passwordHash.isEmpty || remote.passwordSalt.isEmpty) &&
+            local != null &&
+            local.passwordHash.isNotEmpty &&
+            local.passwordSalt.isNotEmpty) {
+          return DatabaseUserRecord(
+            id: remote.id.isNotEmpty ? remote.id : local.id,
+            name: remote.name.isNotEmpty ? remote.name : local.name,
+            email: remote.email,
+            passwordHash: local.passwordHash,
+            passwordSalt: local.passwordSalt,
+            createdAt: remote.createdAt.isNotEmpty
+                ? remote.createdAt
+                : local.createdAt,
+          );
+        }
+        return remote;
+      }).toList();
+      await _writeLocalUsersMirror(remoteUsers);
+      return remoteUsers;
+    } catch (_) {
+      final cachedUsers = await _readLocalUsersMirror();
+      if (cachedUsers.isNotEmpty) return cachedUsers;
+      rethrow;
+    }
   }
 
   Future<DatabaseUserRecord?> findUserByEmail(String email) async {
@@ -269,7 +276,7 @@ class AuthSessionService {
           'passwordSalt': newRecord.passwordSalt,
           'createdAt': newRecord.createdAt,
         }),
-      );
+      ).timeout(_requestTimeout);
       if ((response.statusCode == 200 || response.statusCode == 201) &&
           response.body.isNotEmpty) {
         final decoded = jsonDecode(response.body);
@@ -380,7 +387,7 @@ class AuthSessionService {
           _userDetailUri(dbUser.id),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(authenticatedUser.toJson()),
-        );
+        ).timeout(_requestTimeout);
         if (response.statusCode < 200 || response.statusCode >= 300) {
           return const AuthValidationResult(
             status: AuthValidationStatus.databaseError,

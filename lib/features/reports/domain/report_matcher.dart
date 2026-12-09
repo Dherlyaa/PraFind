@@ -68,14 +68,14 @@ class ReportMatcher {
       final titleOverlap =
           targetTitleTokens.intersection(_tokens(candidate.title));
       if (titleOverlap.isNotEmpty) {
-        score += titleOverlap.length.clamp(1, 2).toInt() * 2;
+        score += titleOverlap.length.clamp(1, 2).toInt() * 3;
         reasons.add('Nama barang mirip');
       }
 
       final descriptionOverlap =
           targetDescriptionTokens.intersection(_tokens(candidate.description));
       if (descriptionOverlap.isNotEmpty) {
-        score += descriptionOverlap.length.clamp(1, 2).toInt();
+        score += descriptionOverlap.length.clamp(1, 2).toInt() * 2;
         reasons.add('Ciri-ciri mirip');
       }
 
@@ -90,7 +90,11 @@ class ReportMatcher {
         reasons.add('Lokasi serupa');
       }
 
-      if (score > 0) {
+      // Category and location alone are too broad to call two items a match.
+      // Require at least one shared item-detail token and a minimum score.
+      final hasItemSimilarity =
+          titleOverlap.isNotEmpty || descriptionOverlap.length >= 2;
+      if (hasItemSimilarity && score >= 3) {
         matches.add(ReportMatch(
           report: candidate,
           score: score,
@@ -109,7 +113,7 @@ class ReportMatcher {
 
   static Set<String> _tokens(String value) => _normalize(value)
       .split(' ')
-      .where((token) => token.length > 2 && !_ignoredWords.contains(token))
+      .where((token) => token.length > 1 && !_ignoredWords.contains(token))
       .toSet();
 
   static String _normalize(String value) =>

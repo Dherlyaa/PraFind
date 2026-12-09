@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-
-<!--Konfigurasi Izin (Permissions) Kamera & Lokasi-->
-<key>NSCameraUsageDescription</key>
-<string>Aplikasi membutuhkan akses kamera untuk memfoto barang.</string>
-<key>NSPhotoLibraryUsageDescription</key>
-<string>Aplikasi membutuhkan akses galeri untuk memilih foto barang.</string>
-<key>NSLocationWhenInUseUsageDescription</key>
-<string>Aplikasi membutuhkan lokasi untuk mendata koordinat pelaporan.</string>
-
-<!--Konfigurasi Izin (Permissions) autentikasi biometrik (local_auth)-->
-<key>NSFaceIDUsageDescription</key>
-<string>Aplikasi membutuhkan Face ID untuk mengamankan data pengguna.</string>
-
 <dict>
+	<!-- Permissions for camera, photo library, and location. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Aplikasi membutuhkan akses kamera untuk memfoto barang.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Aplikasi membutuhkan akses galeri untuk memilih foto barang.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Aplikasi membutuhkan lokasi untuk mendata koordinat pelaporan.</string>
+	<!-- Permission for biometric authentication. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>Aplikasi membutuhkan Face ID untuk mengamankan data pengguna.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
