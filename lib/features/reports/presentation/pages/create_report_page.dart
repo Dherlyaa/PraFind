@@ -237,73 +237,8 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
 
   Future<void> _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Periksa laporanmu'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _previewRow('Jenis',
-                  _selectedType == 'LOST' ? 'Kehilangan' : 'Ditemukan'),
-              _previewRow('Barang', _titleController.text.trim()),
-              _previewRow('Kategori', _selectedCategory),
-              _previewRow('Lokasi', _locationController.text.trim()),
-              _previewRow('Tanggal kejadian', _formatDate(_eventDate)),
-              _previewRow('Pelapor', _reporterNameController.text.trim()),
-              _previewRow('Kontak', _contactController.text.trim()),
-              if (_imageFile != null) ...[
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image(
-                    image: kIsWeb
-                        ? NetworkImage(_imageFile!.path)
-                        : FileImage(File(_imageFile!.path)) as ImageProvider,
-                    height: 140,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Perbaiki'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const Icon(Icons.send_rounded),
-            label: const Text('Kirim laporan'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
     await _saveReport();
   }
-
-  Widget _previewRow(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-                width: 112,
-                child:
-                    Text(label, style: const TextStyle(color: Colors.black54))),
-            Expanded(
-                child: Text(value,
-                    style: const TextStyle(fontWeight: FontWeight.w600))),
-          ],
-        ),
-      );
 
   String _formatDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
