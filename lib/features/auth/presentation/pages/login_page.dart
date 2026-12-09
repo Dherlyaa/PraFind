@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../../../core/theme/app_theme.dart';
 import '../../../reports/presentation/pages/report_list_page.dart';
 import '../../data/auth_session_service.dart';
@@ -8,11 +9,7 @@ class LoginPage extends StatefulWidget {
   final bool autoRedirect;
   final AuthSessionService? sessionService;
 
-  const LoginPage({
-    super.key,
-    this.autoRedirect = true,
-    this.sessionService,
-  });
+  const LoginPage({super.key, this.autoRedirect = true, this.sessionService});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -45,22 +42,21 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _initSessionState() async {
     final enrolledEmail = await _authService.getEnrolledFingerprintEmail();
-    final hasSession =
-        widget.autoRedirect ? await _authService.hasValidSession() : false;
+    final hasSession = widget.autoRedirect
+        ? await _authService.hasValidSession()
+        : false;
 
     if (!mounted) return;
 
     if (hasSession) {
-      final userId = await _authService.getActiveUserId() ??
+      final userId =
+          await _authService.getActiveUserId() ??
           await _authService.getActiveEmail() ??
           AuthSession.defaultUserId;
-      final userName = await _authService.getActiveUserName() ??
-          AuthSession.defaultUserName;
+      final userName =
+          await _authService.getActiveUserName() ?? AuthSession.defaultUserName;
       if (!mounted) return;
-      AuthSession.login(
-        userId: userId,
-        userName: userName,
-      );
+      AuthSession.login(userId: userId, userName: userName);
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const ReportListPage()),
       );
@@ -93,8 +89,9 @@ class _LoginPageState extends State<LoginPage> {
       if (registerMode && _nameController.text.trim().isEmpty) {
         final emailText = _emailController.text.trim();
         if (emailText.contains('@')) {
-          _nameController.text =
-              AuthSessionService.extractDisplayName(emailText);
+          _nameController.text = AuthSessionService.extractDisplayName(
+            emailText,
+          );
         }
       }
       if (!registerMode) {
@@ -112,15 +109,27 @@ class _LoginPageState extends State<LoginPage> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() => _isLoading = true);
-    final result = await _authService.loginWithEmailPassword(
-      email: _emailController.text,
-      password: _passwordController.text,
-      sessionMinutes: AuthSessionService.defaultSessionMinutes,
-      enableFingerprint: _enableFingerprint,
-    );
+    late final AuthValidationResult result;
+    try {
+      result = await _authService.loginWithEmailPassword(
+        email: _emailController.text,
+        password: _passwordController.text,
+        sessionMinutes: AuthSessionService.defaultSessionMinutes,
+        enableFingerprint: _enableFingerprint,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage =
+              'Login gagal diproses. Periksa koneksi internet lalu coba lagi.';
+        });
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
 
     if (!mounted) return;
-    setState(() => _isLoading = false);
 
     if (!result.isSuccess) {
       setState(() {
@@ -147,20 +156,28 @@ class _LoginPageState extends State<LoginPage> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() => _isLoading = true);
-    final result = await _authService.registerUser(
-      fullName: _nameController.text,
-      email: _emailController.text,
-      password: _passwordController.text,
-    );
+    late final AuthValidationResult result;
+    try {
+      result = await _authService.registerUser(
+        fullName: _nameController.text,
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Pendaftaran gagal diproses. Periksa koneksi internet lalu coba lagi.';
+        });
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
 
     if (!mounted) return;
-    setState(() => _isLoading = false);
 
     if (result.status == AuthValidationStatus.alreadyRegistered) {
-      _switchMode(
-        registerMode: false,
-        infoBanner: result.message,
-      );
+      _switchMode(registerMode: false, infoBanner: result.message);
       return;
     }
 
@@ -172,10 +189,7 @@ class _LoginPageState extends State<LoginPage> {
     // Simpan berhasil ke database -> wajib login & validasi ulang di database
     _passwordController.clear();
     _confirmPasswordController.clear();
-    _switchMode(
-      registerMode: false,
-      infoBanner: result.message,
-    );
+    _switchMode(registerMode: false, infoBanner: result.message);
   }
 
   Future<void> _handleFingerprintLogin() async {
@@ -187,49 +201,56 @@ class _LoginPageState extends State<LoginPage> {
       _isLoading = true;
     });
 
-    final checkResult = await _authService.verifyFingerprintHardware();
-    if (!mounted) return;
+    try {
+      final checkResult = await _authService.verifyFingerprintHardware();
+      if (!mounted) return;
 
-    final verified = checkResult == FingerprintCheckResult.authenticated;
+      final verified = checkResult == FingerprintCheckResult.authenticated;
+      if (!verified) {
+        setState(() {
+          _errorMessage =
+              checkResult == FingerprintCheckResult.needsFallbackDialog
+              ? 'Biometrik tidak tersedia di perangkat ini. Gunakan email dan password.'
+              : 'Verifikasi fingerprint dibatalkan atau gagal.';
+        });
+        return;
+      }
 
-    if (!verified) {
-      setState(() {
-        _isLoading = false;
-        _errorMessage = checkResult ==
-                FingerprintCheckResult.needsFallbackDialog
-            ? 'Biometrik tidak tersedia di perangkat ini. Gunakan email dan password.'
-            : 'Verifikasi fingerprint dibatalkan atau gagal.';
-      });
-      return;
-    }
-
-    final success = await _authService.completeFingerprintLogin(
-      sessionMinutes: AuthSessionService.defaultSessionMinutes,
-    );
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    if (success) {
-      AuthSession.login(
-        userId:
-            await _authService.getActiveUserId() ?? AuthSession.defaultUserId,
-        userName: await _authService.getActiveUserName() ??
-            AuthSession.defaultUserName,
+      final success = await _authService.completeFingerprintLogin(
+        sessionMinutes: AuthSessionService.defaultSessionMinutes,
       );
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const ReportListPage()),
-      );
-    } else {
-      final refreshedEnrolled =
-          await _authService.getEnrolledFingerprintEmail();
-      if (!mounted) return;
-      setState(() {
-        _enrolledFingerprintEmail = refreshedEnrolled;
-        _errorMessage =
-            'Akun fingerprint tidak ditemukan di database. Silakan daftar atau login ulang.';
-        _showRegisterAction = true;
-      });
+
+      if (success) {
+        AuthSession.login(
+          userId:
+              await _authService.getActiveUserId() ?? AuthSession.defaultUserId,
+          userName:
+              await _authService.getActiveUserName() ??
+              AuthSession.defaultUserName,
+        );
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const ReportListPage()),
+        );
+      } else {
+        final refreshedEnrolled = await _authService
+            .getEnrolledFingerprintEmail();
+        if (!mounted) return;
+        setState(() {
+          _enrolledFingerprintEmail = refreshedEnrolled;
+          _errorMessage = 'Akun fingerprint tidak ditemukan di database. Silakan daftar atau login ulang.';
+          _showRegisterAction = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Login biometrik gagal diproses. Coba gunakan email dan password.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -333,13 +354,15 @@ class _LoginPageState extends State<LoginPage> {
                                 decoration: BoxDecoration(
                                   color: Colors.green.shade50,
                                   borderRadius: BorderRadius.circular(8),
-                                  border:
-                                      Border.all(color: Colors.green.shade200),
+                                  border: Border.all(
+                                    color: Colors.green.shade200,
+                                  ),
                                 ),
                                 child: Text(
                                   _successMessage!,
-                                  style:
-                                      TextStyle(color: Colors.green.shade800),
+                                  style: TextStyle(
+                                    color: Colors.green.shade800,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -351,8 +374,9 @@ class _LoginPageState extends State<LoginPage> {
                                 decoration: BoxDecoration(
                                   color: Colors.red.shade50,
                                   borderRadius: BorderRadius.circular(8),
-                                  border:
-                                      Border.all(color: Colors.red.shade200),
+                                  border: Border.all(
+                                    color: Colors.red.shade200,
+                                  ),
                                 ),
                                 child: Column(
                                   crossAxisAlignment:
@@ -360,8 +384,9 @@ class _LoginPageState extends State<LoginPage> {
                                   children: [
                                     Text(
                                       _errorMessage!,
-                                      style:
-                                          TextStyle(color: Colors.red.shade800),
+                                      style: TextStyle(
+                                        color: Colors.red.shade800,
+                                      ),
                                     ),
                                     if (_showRegisterAction) ...[
                                       const SizedBox(height: 8),
@@ -369,10 +394,12 @@ class _LoginPageState extends State<LoginPage> {
                                         key: const Key('go_to_register_button'),
                                         onPressed: () =>
                                             _switchMode(registerMode: true),
-                                        icon:
-                                            const Icon(Icons.person_add_alt_1),
-                                        label:
-                                            const Text('Daftar Akun Sekarang'),
+                                        icon: const Icon(
+                                          Icons.person_add_alt_1,
+                                        ),
+                                        label: const Text(
+                                          'Daftar Akun Sekarang',
+                                        ),
                                       ),
                                     ],
                                   ],
@@ -416,7 +443,8 @@ class _LoginPageState extends State<LoginPage> {
                                   return 'Email Pradita wajib diisi';
                                 }
                                 if (!AuthSessionService.isValidPraditaEmail(
-                                    text)) {
+                                  text,
+                                )) {
                                   return 'Gunakan email resmi Pradita (@student.pradita.ac.id atau @pradita.ac.id)';
                                 }
                                 return null;
@@ -457,13 +485,15 @@ class _LoginPageState extends State<LoginPage> {
                               const SizedBox(height: 16),
                               TextFormField(
                                 key: const Key(
-                                    'register_confirm_password_input'),
+                                  'register_confirm_password_input',
+                                ),
                                 controller: _confirmPasswordController,
                                 obscureText: _obscureConfirmPassword,
                                 decoration: InputDecoration(
                                   labelText: 'Konfirmasi Password',
-                                  prefixIcon:
-                                      const Icon(Icons.lock_reset_outlined),
+                                  prefixIcon: const Icon(
+                                    Icons.lock_reset_outlined,
+                                  ),
                                   border: const OutlineInputBorder(),
                                   suffixIcon: IconButton(
                                     icon: Icon(
@@ -490,11 +520,13 @@ class _LoginPageState extends State<LoginPage> {
                               const SizedBox(height: 16),
                               ElevatedButton.icon(
                                 key: const Key('register_submit_button'),
-                                onPressed:
-                                    _isLoading ? null : _handleRegisterUser,
+                                onPressed: _isLoading
+                                    ? null
+                                    : _handleRegisterUser,
                                 style: ElevatedButton.styleFrom(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 14),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
                                 ),
                                 icon: const Icon(Icons.save_outlined),
                                 label: _isLoading
@@ -502,7 +534,8 @@ class _LoginPageState extends State<LoginPage> {
                                         height: 20,
                                         width: 20,
                                         child: CircularProgressIndicator(
-                                            strokeWidth: 2),
+                                          strokeWidth: 2,
+                                        ),
                                       )
                                     : const Text('Daftar & Simpan ke Database'),
                               ),
@@ -513,7 +546,8 @@ class _LoginPageState extends State<LoginPage> {
                                     ? null
                                     : () => _switchMode(registerMode: false),
                                 child: const Text(
-                                    'Sudah punya akun? Masuk di sini'),
+                                  'Sudah punya akun? Masuk di sini',
+                                ),
                               ),
                             ] else ...[
                               const SizedBox(height: 12),
@@ -539,15 +573,17 @@ class _LoginPageState extends State<LoginPage> {
                                     ? null
                                     : _handleEmailPasswordLogin,
                                 style: ElevatedButton.styleFrom(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 14),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
                                 ),
                                 child: _isLoading
                                     ? const SizedBox(
                                         height: 20,
                                         width: 20,
                                         child: CircularProgressIndicator(
-                                            strokeWidth: 2),
+                                          strokeWidth: 2,
+                                        ),
                                       )
                                     : const Text('Masuk ke PraFind'),
                               ),
@@ -572,7 +608,8 @@ class _LoginPageState extends State<LoginPage> {
                                       : _handleFingerprintLogin,
                                   style: OutlinedButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
-                                        vertical: 14),
+                                      vertical: 14,
+                                    ),
                                   ),
                                   icon: const Icon(Icons.fingerprint, size: 24),
                                   label: Text(
@@ -587,7 +624,8 @@ class _LoginPageState extends State<LoginPage> {
                                         .clearFingerprintEnrollment();
                                     if (!mounted) return;
                                     setState(
-                                        () => _enrolledFingerprintEmail = null);
+                                      () => _enrolledFingerprintEmail = null,
+                                    );
                                   },
                                   child: const Text(
                                     'Hapus data Fingerprint tersimpan',

@@ -69,6 +69,7 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
   final ReportRepository repository;
   Timer? _debounceTimer;
   int _latestRequestId = 0;
+  bool _hasLoadedReports = false;
   List<ReportModel> _lastFetchedReports = const [];
 
   ReportListNotifier(this.repository)
@@ -82,68 +83,32 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
     _debounceTimer?.cancel();
     state = state.copyWith(currentQuery: query);
     _debounceTimer = Timer(debounce, () {
-      loadReports(query: query);
+      if (_hasLoadedReports) {
+        _applyCurrentFilters();
+      }
     });
   }
 
   void setTypeFilter(String typeFilter) {
     final normalized = typeFilter.trim().toUpperCase();
-    final filtered = _applyFilters(
-      _lastFetchedReports,
-      normalized,
-      state.selectedStatusFilter,
-      state.selectedCategoryFilter,
-      state.selectedLocationFilter,
-    );
-    state = state.copyWith(
-      selectedTypeFilter: normalized,
-      status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
-      reports: filtered,
-    );
+    state = state.copyWith(selectedTypeFilter: normalized);
+    _applyCurrentFilters();
   }
 
   void setStatusFilter(String statusFilter) {
     final normalized = statusFilter.trim().toUpperCase();
-    final filtered = _applyFilters(
-      _lastFetchedReports,
-      state.selectedTypeFilter,
-      normalized,
-      state.selectedCategoryFilter,
-      state.selectedLocationFilter,
-    );
-    state = state.copyWith(
-      selectedStatusFilter: normalized,
-      status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
-      reports: filtered,
-    );
+    state = state.copyWith(selectedStatusFilter: normalized);
+    _applyCurrentFilters();
   }
 
   void setCategoryFilter(String value) {
-    final normalized = value.trim();
-    final filtered = _applyFilters(
-        _lastFetchedReports,
-        state.selectedTypeFilter,
-        state.selectedStatusFilter,
-        normalized,
-        state.selectedLocationFilter);
-    state = state.copyWith(
-        selectedCategoryFilter: normalized,
-        status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
-        reports: filtered);
+    state = state.copyWith(selectedCategoryFilter: value.trim());
+    _applyCurrentFilters();
   }
 
   void setLocationFilter(String value) {
-    final normalized = value.trim();
-    final filtered = _applyFilters(
-        _lastFetchedReports,
-        state.selectedTypeFilter,
-        state.selectedStatusFilter,
-        state.selectedCategoryFilter,
-        normalized);
-    state = state.copyWith(
-        selectedLocationFilter: normalized,
-        status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
-        reports: filtered);
+    state = state.copyWith(selectedLocationFilter: value.trim());
+    _applyCurrentFilters();
   }
 
   void resetFilters() {
@@ -155,7 +120,11 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
       selectedCategoryFilter: 'ALL',
       selectedLocationFilter: 'ALL',
     );
-    loadReports(query: '');
+    if (_hasLoadedReports) {
+      _applyCurrentFilters();
+    } else {
+      loadReports(query: '');
+    }
   }
 
   List<ReportModel> _applyFilters(
@@ -164,7 +133,9 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
     String statusFilter,
     String categoryFilter,
     String locationFilter,
+    String query,
   ) {
+    final normalizedQuery = _normalizeSearchText(query);
     return source.where((item) {
       final matchesType =
           typeFilter == 'ALL' || item.type.toUpperCase() == typeFilter;
@@ -174,45 +145,54 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
           item.category.toLowerCase() == categoryFilter.toLowerCase();
       final matchesLocation = locationFilter == 'ALL' ||
           item.location.toLowerCase() == locationFilter.toLowerCase();
-      return matchesType && matchesStatus && matchesCategory && matchesLocation;
+      final searchable = _normalizeSearchText(
+        '${item.title} ${item.category} ${item.location} ${item.description}',
+      );
+      final matchesQuery =
+          normalizedQuery.isEmpty || searchable.contains(normalizedQuery);
+      return matchesType &&
+          matchesStatus &&
+          matchesCategory &&
+          matchesLocation &&
+          matchesQuery;
     }).toList();
   }
 
+  String _normalizeSearchText(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  void _applyCurrentFilters() {
+    if (!_hasLoadedReports) return;
+    final filtered = _applyFilters(
+      _lastFetchedReports,
+      state.selectedTypeFilter,
+      state.selectedStatusFilter,
+      state.selectedCategoryFilter,
+      state.selectedLocationFilter,
+      state.currentQuery,
+    );
+    state = state.copyWith(
+      status: filtered.isEmpty ? ListStatus.empty : ListStatus.success,
+      reports: filtered,
+      allReports: _lastFetchedReports,
+    );
+  }
+
   Future<void> loadReports({String? query}) async {
-    final effectiveQuery = query ?? state.currentQuery;
+    if (query != null) state = state.copyWith(currentQuery: query);
     final requestId = ++_latestRequestId;
 
-    state = state.copyWith(
-      status: ListStatus.initialLoading,
-      currentQuery: effectiveQuery,
-    );
+    state = state.copyWith(status: ListStatus.initialLoading);
     try {
-      final result = await repository.fetchReports(query: effectiveQuery);
+      // Keep the complete result set so search matching can inspect reports
+      // outside the currently visible query/filter.
+      final result = await repository.fetchReports();
       // Abaikan respons dari request yang sudah usang (Issue #9)
       if (!mounted || requestId != _latestRequestId) return;
 
       _lastFetchedReports = result;
-      final filtered = _applyFilters(
-        result,
-        state.selectedTypeFilter,
-        state.selectedStatusFilter,
-        state.selectedCategoryFilter,
-        state.selectedLocationFilter,
-      );
-
-      if (filtered.isEmpty) {
-        state = state.copyWith(
-          status: ListStatus.empty,
-          reports: [],
-          allReports: result,
-        );
-      } else {
-        state = state.copyWith(
-          status: ListStatus.success,
-          reports: filtered,
-          allReports: result,
-        );
-      }
+      _hasLoadedReports = true;
+      _applyCurrentFilters();
     } catch (e) {
       if (!mounted || requestId != _latestRequestId) return;
       state =
