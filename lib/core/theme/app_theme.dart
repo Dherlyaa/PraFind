@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 abstract final class PraFindColors {
-  static const ink = Color(0xFF102A43);
-  static const blue = Color(0xFF246BFD);
-  static const blueDark = Color(0xFF1749B1);
-  static const amber = Color(0xFFF4A62A);
-  static const canvas = Color(0xFFF4F7FB);
-  static const muted = Color(0xFF65758B);
-  static const border = Color(0xFFE2E8F0);
+  static const ink = Color(0xFF173B2E);
+  static const blue = Color(0xFF176B48);
+  static const blueDark = Color(0xFF0D4A33);
+  static const amber = Color(0xFFF4A623);
+  static const canvas = Color(0xFFF8F6EF);
+  static const muted = Color(0xFF68776D);
+  static const border = Color(0xFFE6E1D4);
   static const green = Color(0xFF16845B);
   static const red = Color(0xFFD6534A);
 }
@@ -48,8 +48,10 @@ class PraFindTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: PraFindColors.border),
@@ -79,8 +81,9 @@ class PraFindTheme {
           elevation: 0,
           minimumSize: const Size(48, 50),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
         ),
       ),
@@ -89,8 +92,9 @@ class PraFindTheme {
           foregroundColor: PraFindColors.ink,
           side: const BorderSide(color: PraFindColors.border),
           minimumSize: const Size(48, 48),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
         ),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
@@ -108,12 +112,18 @@ class PraFindTheme {
       ),
       dividerTheme: const DividerThemeData(color: PraFindColors.border),
       textTheme: const TextTheme(
-        headlineMedium:
-            TextStyle(color: PraFindColors.ink, fontWeight: FontWeight.w800),
-        titleLarge:
-            TextStyle(color: PraFindColors.ink, fontWeight: FontWeight.w800),
-        titleMedium:
-            TextStyle(color: PraFindColors.ink, fontWeight: FontWeight.w700),
+        headlineMedium: TextStyle(
+          color: PraFindColors.ink,
+          fontWeight: FontWeight.w800,
+        ),
+        titleLarge: TextStyle(
+          color: PraFindColors.ink,
+          fontWeight: FontWeight.w800,
+        ),
+        titleMedium: TextStyle(
+          color: PraFindColors.ink,
+          fontWeight: FontWeight.w700,
+        ),
         bodyMedium: TextStyle(color: PraFindColors.ink, height: 1.4),
         bodySmall: TextStyle(color: PraFindColors.muted),
       ),

@@ -33,6 +33,7 @@ class ReportModel {
   // Field identitas pelapor, kontak, dan waktu pembuatan laporan (Issue #11)
   final String reporterName;
   final String contact;
+  final String secondaryContact;
   final DateTime createdAt;
   final DateTime eventDate;
 
@@ -48,11 +49,12 @@ class ReportModel {
     this.ownerId = 'user_pradita_01',
     this.reporterName = 'Mahasiswa Pradita',
     this.contact = '081234567890',
+    this.secondaryContact = '',
     DateTime? createdAt,
     DateTime? eventDate,
-  })  : status = ReportStatus.fromString(status).value,
-        createdAt = createdAt ?? DateTime.now(),
-        eventDate = eventDate ?? createdAt ?? DateTime.now();
+  }) : status = ReportStatus.fromString(status).value,
+       createdAt = createdAt ?? DateTime.now(),
+       eventDate = eventDate ?? createdAt ?? DateTime.now();
 
   ReportStatus get statusEnum => ReportStatus.fromString(status);
   bool get isActive => statusEnum == ReportStatus.active;
@@ -76,6 +78,7 @@ class ReportModel {
     String? ownerId,
     String? reporterName,
     String? contact,
+    String? secondaryContact,
     DateTime? createdAt,
     DateTime? eventDate,
   }) {
@@ -91,6 +94,7 @@ class ReportModel {
       ownerId: ownerId ?? this.ownerId,
       reporterName: reporterName ?? this.reporterName,
       contact: contact ?? this.contact,
+      secondaryContact: secondaryContact ?? this.secondaryContact,
       createdAt: createdAt ?? this.createdAt,
       eventDate: eventDate ?? this.eventDate,
     );
@@ -118,6 +122,7 @@ class ReportModel {
       ownerId: json['ownerId']?.toString() ?? 'user_pradita_01',
       reporterName: json['reporterName']?.toString() ?? 'Mahasiswa Pradita',
       contact: json['contact']?.toString() ?? '081234567890',
+      secondaryContact: json['secondaryContact']?.toString() ?? '',
       createdAt: rawCreatedAt != null ? DateTime.tryParse(rawCreatedAt) : null,
       eventDate: rawEventDate != null ? DateTime.tryParse(rawEventDate) : null,
     );
@@ -136,6 +141,8 @@ class ReportModel {
       'ownerId': ownerId,
       'reporterName': reporterName,
       'contact': contact,
+      if (secondaryContact.trim().isNotEmpty)
+        'secondaryContact': secondaryContact,
       'createdAt': createdAt.toIso8601String(),
       'eventDate': eventDate.toIso8601String(),
     };

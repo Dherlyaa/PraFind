@@ -422,6 +422,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byIcon(Icons.delete_outline));
       await tester.tap(find.byIcon(Icons.delete_outline));
       await tester.pumpAndSettle();
       expect(find.text('Hapus laporan ini?'), findsOneWidget);
@@ -446,6 +447,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byIcon(Icons.delete_outline));
       await tester.tap(find.byIcon(Icons.delete_outline));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hapus'));
@@ -476,6 +478,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('KTM Mahasiswa'));
       await tester.tap(find.text('KTM Mahasiswa'));
       await tester.pumpAndSettle();
 
@@ -550,7 +553,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byIcon(Icons.check_circle_outline));
       await tester.tap(find.byIcon(Icons.check_circle_outline));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ya, sudah ditemukan'));
       await tester.pumpAndSettle();
 
       final titleWidget = tester.widget<Text>(find.text('Charger MacBook'));

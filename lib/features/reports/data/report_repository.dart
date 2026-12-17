@@ -14,38 +14,48 @@ class ReportRepository {
 
   // Data awal menggunakan status ACTIVE yang seragam dengan model & UI (Issue #6)
   static List<ReportModel> _defaultSeedData() => [
-        ReportModel(
-          id: '1',
-          title: 'KTM Mahasiswa',
-          category: 'Dokumen',
-          location: 'Perpustakaan Lantai 2',
-          description: 'Ditemukan KTM atas nama Budi di meja baca lantai 2.',
-          type: 'FOUND',
-          status: ReportStatus.active.value,
-          ownerId: 'user_pradita_01',
-          reporterName: 'Budi Santoso',
-          contact: '081234567890',
-          createdAt: DateTime(2026, 11, 26, 10, 30),
-        ),
-        ReportModel(
-          id: '2',
-          title: 'Charger Laptop MacBook',
-          category: 'Elektronik',
-          location: 'Ruang Kelas A301',
-          description: 'Kehilangan charger USB-C warna putih, mohon infonya.',
-          type: 'LOST',
-          status: ReportStatus.active.value,
-          ownerId: 'user_pradita_02',
-          reporterName: 'Siti Rahma',
-          contact: '081298765432',
-          createdAt: DateTime(2026, 11, 26, 14, 15),
-        ),
-      ];
+    ReportModel(
+      id: '1',
+      title: 'KTM Mahasiswa',
+      category: 'Dokumen',
+      location: 'Perpustakaan Lantai 2',
+      description: 'Ditemukan KTM atas nama Budi di meja baca lantai 2.',
+      type: 'FOUND',
+      status: ReportStatus.active.value,
+      ownerId: 'user_pradita_01',
+      reporterName: 'Budi Santoso',
+      contact: '081234567890',
+      createdAt: DateTime(2026, 11, 26, 10, 30),
+    ),
+    ReportModel(
+      id: '2',
+      title: 'Charger Laptop MacBook',
+      category: 'Elektronik',
+      location: 'Ruang Kelas A301',
+      description: 'Kehilangan charger USB-C warna putih, mohon infonya.',
+      type: 'LOST',
+      status: ReportStatus.active.value,
+      ownerId: 'user_pradita_02',
+      reporterName: 'Siti Rahma',
+      contact: '081298765432',
+      createdAt: DateTime(2026, 11, 26, 14, 15),
+    ),
+  ];
 
   ReportRepository({
     required this.client,
     this.baseUrl = 'https://6ae42e2d933120ae20f98e78.mockapi.io',
   });
+
+  Future<List<ReportModel>> fetchCachedReports() async {
+    final cachedReports = await _readLocalCache();
+    final deletedIds = await _readDeletedIds();
+    return _mergeRemoteAndLocal(
+      const [],
+      cachedReports,
+      deletedIds: deletedIds,
+    );
+  }
 
   Future<List<ReportModel>> fetchReports({String query = ''}) async {
     final uri = _reportsUri();
@@ -99,8 +109,10 @@ class ReportRepository {
       );
       await _writeLocalCache(mergedReports);
 
-      AppLogger.info('ReportRepository',
-          'Berhasil memuat ${mergedReports.length} laporan');
+      AppLogger.info(
+        'ReportRepository',
+        'Berhasil memuat ${mergedReports.length} laporan',
+      );
       return _filterByQuery(mergedReports, query);
     } on FormatException catch (e, stackTrace) {
       AppLogger.error(
@@ -123,7 +135,9 @@ class ReportRepository {
 
   Future<bool> submitReport(ReportModel report) async {
     AppLogger.info(
-        'ReportRepository', 'submitReport dipanggil: ${report.title}');
+      'ReportRepository',
+      'submitReport dipanggil: ${report.title}',
+    );
     try {
       final response = await client
           .post(
@@ -138,7 +152,8 @@ class ReportRepository {
             ? ''
             : ': ${responseDetail.length > 160 ? '${responseDetail.substring(0, 160)}…' : responseDetail}';
         throw Exception(
-            'Gagal menyimpan laporan (HTTP ${response.statusCode})$detail');
+          'Gagal menyimpan laporan (HTTP ${response.statusCode})$detail',
+        );
       }
       if (response.body.isNotEmpty) {
         final decoded = jsonDecode(response.body);
@@ -159,8 +174,10 @@ class ReportRepository {
 
     final current = await _readLocalCache();
     final targetFingerprint = _reportFingerprint(report);
-    current.removeWhere((item) =>
-        item.id == report.id || _reportFingerprint(item) == targetFingerprint);
+    current.removeWhere(
+      (item) =>
+          item.id == report.id || _reportFingerprint(item) == targetFingerprint,
+    );
     current.insert(0, report);
     await _writeLocalCache(current);
     return true;
@@ -168,7 +185,9 @@ class ReportRepository {
 
   Future<bool> updateReport(ReportModel updatedReport) async {
     AppLogger.info(
-        'ReportRepository', 'updateReport dipanggil (id: ${updatedReport.id})');
+      'ReportRepository',
+      'updateReport dipanggil (id: ${updatedReport.id})',
+    );
     try {
       final response = await client
           .put(
@@ -179,7 +198,8 @@ class ReportRepository {
           .timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception(
-            'Gagal memperbarui laporan (HTTP ${response.statusCode})');
+          'Gagal memperbarui laporan (HTTP ${response.statusCode})',
+        );
       }
     } catch (_) {
       rethrow;
@@ -204,7 +224,8 @@ class ReportRepository {
           .timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception(
-            'Gagal menghapus laporan (HTTP ${response.statusCode})');
+          'Gagal menghapus laporan (HTTP ${response.statusCode})',
+        );
       }
     } catch (_) {
       rethrow;
@@ -222,7 +243,9 @@ class ReportRepository {
 
   Future<bool> restoreReport(ReportModel report) async {
     AppLogger.info(
-        'ReportRepository', 'restoreReport dipanggil (id: ${report.id})');
+      'ReportRepository',
+      'restoreReport dipanggil (id: ${report.id})',
+    );
     return submitReport(report);
   }
 
