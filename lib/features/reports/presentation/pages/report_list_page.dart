@@ -1,12 +1,13 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/report_image_cache.dart';
 import '../../../../core/utils/location_label.dart';
 import '../../../../core/widgets/prafind_brand.dart';
 import '../../../auth/domain/auth_session.dart';
@@ -1902,6 +1903,7 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
             return GridView.builder(
               key: const Key('report_grid_view'),
               physics: const AlwaysScrollableScrollPhysics(),
+              scrollCacheExtent: const ScrollCacheExtent.pixels(900),
               padding: EdgeInsets.fromLTRB(sidePadding, 4, sidePadding, 112),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: crossAxisCount,
@@ -1923,6 +1925,7 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
       child: ListView.builder(
         key: const Key('report_list_view'),
         physics: const AlwaysScrollableScrollPhysics(),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(900),
         padding: const EdgeInsets.fromLTRB(0, 4, 0, 112),
         itemCount: sortedReports.length,
         itemBuilder: (context, index) {
@@ -2320,20 +2323,15 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
     }
 
     final path = item.imagePath!.trim();
-    if (path.startsWith('data:image/') && path.contains('base64,')) {
-      try {
-        final base64Part = path
-            .split('base64,')
-            .last
-            .replaceAll(RegExp(r'\s+'), '');
-        return Image.memory(
-          base64Decode(base64Part),
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => fallback,
-        );
-      } catch (_) {
-        return fallback;
-      }
+    if (ReportImageCache.isDataUrl(path)) {
+      final bytes = ReportImageCache.decodeDataUrl(path);
+      if (bytes == null) return fallback;
+      return Image.memory(
+        bytes,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => fallback,
+      );
     }
 
     final isNetwork = path.startsWith('http://') || path.startsWith('https://');
@@ -2342,11 +2340,13 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
         ? Image.network(
             path,
             fit: BoxFit.cover,
+            gaplessPlayback: true,
             errorBuilder: (_, _, _) => fallback,
           )
         : Image.file(
             File(path),
             fit: BoxFit.cover,
+            gaplessPlayback: true,
             errorBuilder: (_, _, _) => fallback,
           );
   }
@@ -2590,20 +2590,15 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
 
     final path = item.imagePath!.trim();
     Widget imageWidget;
-    if (path.startsWith('data:image/') && path.contains('base64,')) {
-      try {
-        final base64Part = path
-            .split('base64,')
-            .last
-            .replaceAll(RegExp(r'\s+'), '');
-        imageWidget = Image.memory(
-          base64Decode(base64Part),
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _defaultItemAvatar(item),
-        );
-      } catch (_) {
-        return _defaultItemAvatar(item);
-      }
+    if (ReportImageCache.isDataUrl(path)) {
+      final bytes = ReportImageCache.decodeDataUrl(path);
+      if (bytes == null) return _defaultItemAvatar(item);
+      imageWidget = Image.memory(
+        bytes,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => _defaultItemAvatar(item),
+      );
     } else {
       final isNetwork =
           path.startsWith('http://') || path.startsWith('https://');
@@ -2612,11 +2607,13 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
           ? Image.network(
               path,
               fit: BoxFit.cover,
+              gaplessPlayback: true,
               errorBuilder: (_, _, _) => _defaultItemAvatar(item),
             )
           : Image.file(
               File(path),
               fit: BoxFit.cover,
+              gaplessPlayback: true,
               errorBuilder: (_, _, _) => _defaultItemAvatar(item),
             );
     }
