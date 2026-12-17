@@ -33,47 +33,66 @@ class NotificationCenterPage extends ConsumerWidget {
             ),
         ],
       ),
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: PraFindColors.blue.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.info_outline_rounded, color: PraFindColors.blue),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Laporan baru yang ditemukan PraFind akan muncul di sini.',
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Column(
+            children: [
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: PraFindColors.primaryOf(context).withValues(
+                    alpha: PraFindColors.isDark(context) ? 0.14 : 0.08,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: PraFindColors.primaryOf(context).withValues(
+                      alpha: PraFindColors.isDark(context) ? 0.28 : 0.16,
+                    ),
                   ),
                 ),
-              ],
-            ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      color: PraFindColors.primaryOf(context),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Laporan baru yang ditemukan PraFind akan muncul di sini.',
+                        style: TextStyle(
+                          color: PraFindColors.primaryOf(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: notifications.isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : notifications.notifications.isEmpty
+                    ? const _EmptyNotifications()
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                        itemCount: notifications.notifications.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final item = notifications.notifications[index];
+                          return _NotificationCard(
+                            item: item,
+                            onTap: () =>
+                                _openReport(context, ref, notifier, item),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
-          Expanded(
-            child: notifications.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : notifications.notifications.isEmpty
-                ? const _EmptyNotifications()
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                    itemCount: notifications.notifications.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final item = notifications.notifications[index];
-                      return _NotificationCard(
-                        item: item,
-                        onTap: () => _openReport(context, ref, notifier, item),
-                      );
-                    },
-                  ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -113,8 +132,22 @@ class _NotificationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final typeLabel = item.reportType == 'FOUND' ? 'Ditemukan' : 'Kehilangan';
     return Material(
-      color: item.isRead ? Colors.white : const Color(0xFFFFF4ED),
-      borderRadius: BorderRadius.circular(16),
+      color: item.isRead
+          ? PraFindColors.surfaceOf(context)
+          : (PraFindColors.isDark(context)
+                ? PraFindColors.amber.withValues(alpha: 0.14)
+                : const Color(0xFFFFF4ED)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: item.isRead
+              ? PraFindColors.borderOf(context)
+              : PraFindColors.amber.withValues(
+                  alpha: PraFindColors.isDark(context) ? 0.42 : 0.30,
+                ),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('notification_${item.id}'),
         onTap: onTap,
@@ -129,38 +162,52 @@ class _NotificationCard extends StatelessWidget {
                   Icon(
                     Icons.info_rounded,
                     color: item.isRead
-                        ? PraFindColors.muted
-                        : PraFindColors.blue,
+                        ? PraFindColors.mutedOf(context)
+                        : PraFindColors.primaryOf(context),
                     size: 21,
                   ),
                   const SizedBox(width: 8),
-                  Text('Info', style: TextStyle(color: Colors.grey.shade800)),
+                  Text(
+                    'Info',
+                    style: TextStyle(color: PraFindColors.mutedOf(context)),
+                  ),
                   const Spacer(),
                   if (!item.isRead)
                     Container(
                       width: 8,
                       height: 8,
                       margin: const EdgeInsets.only(right: 8),
-                      decoration: const BoxDecoration(
-                        color: PraFindColors.green,
+                      decoration: BoxDecoration(
+                        color: PraFindColors.isDark(context)
+                            ? const Color(0xFFA7F0C9)
+                            : PraFindColors.green,
                         shape: BoxShape.circle,
                       ),
                     ),
                   Text(
                     _formatDate(item.createdAt),
-                    style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+                    style: TextStyle(
+                      color: PraFindColors.mutedOf(context),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
               Text(
                 'Laporan $typeLabel',
-                style: const TextStyle(fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: PraFindColors.primaryOf(context),
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Ada laporan baru untuk “${item.reportTitle}” di ${item.location}. Ketuk untuk melihat detail.',
-                style: TextStyle(color: Colors.grey.shade800, height: 1.35),
+                style: TextStyle(
+                  color: PraFindColors.mutedOf(context),
+                  height: 1.35,
+                ),
               ),
             ],
           ),
@@ -202,25 +249,31 @@ class _EmptyNotifications extends StatelessWidget {
             width: 76,
             height: 76,
             decoration: BoxDecoration(
-              color: PraFindColors.blue.withValues(alpha: 0.08),
+              color: PraFindColors.primaryOf(
+                context,
+              ).withValues(alpha: PraFindColors.isDark(context) ? 0.16 : 0.08),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.notifications_none_rounded,
-              color: PraFindColors.blue,
+              color: PraFindColors.primaryOf(context),
               size: 38,
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Belum ada notifikasi',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: PraFindColors.primaryOf(context),
+            ),
           ),
           const SizedBox(height: 6),
           Text(
             'Laporan baru akan ditampilkan di halaman ini.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey.shade700),
+            style: TextStyle(color: PraFindColors.mutedOf(context)),
           ),
         ],
       ),

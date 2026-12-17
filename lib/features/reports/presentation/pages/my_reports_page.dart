@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/location_label.dart';
 import '../../../auth/domain/auth_session.dart';
 import '../../domain/report_model.dart';
 import '../providers/report_list_provider.dart';
@@ -38,17 +39,26 @@ class _MyReportsPageState extends ConsumerState<MyReportsPage> {
         onRefresh: () => ref.read(reportListProvider.notifier).loadReports(),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 860),
+            constraints: const BoxConstraints(maxWidth: 680),
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
               children: [
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [PraFindColors.ink, PraFindColors.blueDark],
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: PraFindColors.isDark(context)
+                          ? const [Color(0xFF1A3A2B), Color(0xFF12281E)]
+                          : const [PraFindColors.ink, PraFindColors.blueDark],
                     ),
                     borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: PraFindColors.amber.withValues(
+                        alpha: PraFindColors.isDark(context) ? 0.34 : 0.25,
+                      ),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -128,6 +138,14 @@ class _MyReportsPageState extends ConsumerState<MyReportsPage> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 44),
                     child: Card(
+                      color: PraFindColors.surfaceOf(context),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        side: BorderSide(
+                          color: PraFindColors.borderOf(context),
+                        ),
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Column(
@@ -136,9 +154,12 @@ class _MyReportsPageState extends ConsumerState<MyReportsPage> {
                               width: 68,
                               height: 68,
                               decoration: BoxDecoration(
-                                color: PraFindColors.blue.withValues(
-                                  alpha: 0.09,
-                                ),
+                                color: PraFindColors.primaryOf(context)
+                                    .withValues(
+                                      alpha: PraFindColors.isDark(context)
+                                          ? 0.16
+                                          : 0.09,
+                                    ),
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
@@ -146,7 +167,7 @@ class _MyReportsPageState extends ConsumerState<MyReportsPage> {
                                     ? Icons.check_circle_outline_rounded
                                     : Icons.search_off_rounded,
                                 size: 34,
-                                color: PraFindColors.blue,
+                                color: PraFindColors.primaryOf(context),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -154,7 +175,10 @@ class _MyReportsPageState extends ConsumerState<MyReportsPage> {
                               _showResolved
                                   ? 'Belum ada laporan yang selesai'
                                   : 'Belum ada laporan yang berjalan',
-                              style: Theme.of(context).textTheme.titleMedium,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: PraFindColors.primaryOf(context),
+                                  ),
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 6),
@@ -164,7 +188,9 @@ class _MyReportsPageState extends ConsumerState<MyReportsPage> {
                                   : 'Buat laporan kehilangan atau temuan untuk memulai.',
                               textAlign: TextAlign.center,
                               style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: PraFindColors.muted),
+                                  ?.copyWith(
+                                    color: PraFindColors.mutedOf(context),
+                                  ),
                             ),
                             if (!_showResolved) ...[
                               const SizedBox(height: 16),
@@ -257,30 +283,47 @@ class _MyReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
+    color: PraFindColors.surfaceOf(context),
+    elevation: 0,
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: PraFindColors.borderOf(context)),
+    ),
     margin: const EdgeInsets.only(bottom: 10),
     child: ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       leading: CircleAvatar(
         backgroundColor: report.isResolved
-            ? const Color(0xFFE8F5E9)
-            : const Color(0xFFEAF0FF),
+            ? PraFindColors.greenTintOf(context)
+            : (PraFindColors.isDark(context)
+                  ? PraFindColors.primaryOf(context).withValues(alpha: 0.16)
+                  : const Color(0xFFEAF0FF)),
         child: Icon(
           report.isResolved
               ? Icons.check_circle_outline
               : Icons.inventory_2_outlined,
-          color: report.isResolved ? Colors.green : PraFindColors.blue,
+          color: report.isResolved
+              ? (PraFindColors.isDark(context)
+                    ? const Color(0xFFA7F0C9)
+                    : PraFindColors.green)
+              : PraFindColors.primaryOf(context),
         ),
       ),
       title: Text(
         report.title,
-        style: const TextStyle(fontWeight: FontWeight.w700),
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: PraFindColors.primaryOf(context),
+        ),
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 5),
         child: Text(
-          '${report.type.toUpperCase() == 'LOST' ? 'Hilang' : 'Ditemukan'} · ${report.category}\n${report.location}',
+          '${report.type.toUpperCase() == 'LOST' ? 'Hilang' : 'Ditemukan'} · ${report.category}\n${LocationLabel.format(report.location)}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: PraFindColors.mutedOf(context)),
         ),
       ),
       isThreeLine: true,
@@ -289,10 +332,15 @@ class _MyReportCard extends StatelessWidget {
               tooltip: report.type.toUpperCase() == 'FOUND'
                   ? 'Konfirmasi sudah diserahkan'
                   : 'Konfirmasi sudah ditemukan',
-              icon: const Icon(Icons.check_circle_outline, color: Colors.green),
+              icon: Icon(
+                Icons.check_circle_outline,
+                color: PraFindColors.isDark(context)
+                    ? const Color(0xFFA7F0C9)
+                    : PraFindColors.green,
+              ),
               onPressed: onResolve,
             )
-          : const Icon(Icons.chevron_right),
+          : Icon(Icons.chevron_right, color: PraFindColors.mutedOf(context)),
       onTap: onTap,
     ),
   );

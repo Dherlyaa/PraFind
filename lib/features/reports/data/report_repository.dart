@@ -147,6 +147,11 @@ class ReportRepository {
           )
           .timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (response.statusCode == 413) {
+          throw Exception(
+            'Ukuran foto atau data laporan terlalu besar untuk server (HTTP 413). Coba pilih foto lain atau kirim tanpa foto.',
+          );
+        }
         final responseDetail = response.body.trim();
         final detail = responseDetail.isEmpty
             ? ''

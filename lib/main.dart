@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'dart:ui';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
-import 'core/utils/app_logger.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/app_logger.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 
 void main() {
@@ -30,13 +31,10 @@ void main() {
     return true;
   };
 
+  unawaited(PraFindThemeController.load());
   AppLogger.info('App', 'PraditaFind started');
 
-  runApp(
-    const ProviderScope(
-      child: PraditaFindApp(),
-    ),
-  );
+  runApp(const ProviderScope(child: PraditaFindApp()));
 }
 
 class PraditaFindApp extends StatelessWidget {
@@ -44,11 +42,18 @@ class PraditaFindApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Pradita Find',
-      debugShowCheckedModeBanner: false,
-      theme: PraFindTheme.light,
-      home: const LoginPage(),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: PraFindThemeController.mode,
+      builder: (context, themeMode, _) {
+        return MaterialApp(
+          title: 'PraFind',
+          debugShowCheckedModeBanner: false,
+          theme: PraFindTheme.light,
+          darkTheme: PraFindTheme.dark,
+          themeMode: themeMode,
+          home: const LoginPage(),
+        );
+      },
     );
   }
 }
