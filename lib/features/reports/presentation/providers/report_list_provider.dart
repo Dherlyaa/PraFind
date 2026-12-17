@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+
 import '../../data/report_repository.dart';
 import '../../domain/report_model.dart';
 
@@ -73,13 +75,15 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
   List<ReportModel> _lastFetchedReports = const [];
 
   ReportListNotifier(this.repository)
-      : super(ReportListState(status: ListStatus.initialLoading)) {
+    : super(ReportListState(status: ListStatus.initialLoading)) {
     loadReports();
   }
 
   // Pencarian dengan debounce 300ms untuk mencegah request beruntun dan race condition (Issue #9)
-  void onSearchChanged(String query,
-      {Duration debounce = const Duration(milliseconds: 300)}) {
+  void onSearchChanged(
+    String query, {
+    Duration debounce = const Duration(milliseconds: 300),
+  }) {
     _debounceTimer?.cancel();
     state = state.copyWith(currentQuery: query);
     _debounceTimer = Timer(debounce, () {
@@ -141,9 +145,11 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
           typeFilter == 'ALL' || item.type.toUpperCase() == typeFilter;
       final matchesStatus =
           statusFilter == 'ALL' || item.status.toUpperCase() == statusFilter;
-      final matchesCategory = categoryFilter == 'ALL' ||
+      final matchesCategory =
+          categoryFilter == 'ALL' ||
           item.category.toLowerCase() == categoryFilter.toLowerCase();
-      final matchesLocation = locationFilter == 'ALL' ||
+      final matchesLocation =
+          locationFilter == 'ALL' ||
           item.location.toLowerCase() == locationFilter.toLowerCase();
       final searchable = _normalizeSearchText(
         '${item.title} ${item.category} ${item.location} ${item.description}',
@@ -178,11 +184,23 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
     );
   }
 
-  Future<void> loadReports({String? query}) async {
+  Future<void> loadReports({String? query, bool silent = false}) async {
     if (query != null) state = state.copyWith(currentQuery: query);
     final requestId = ++_latestRequestId;
 
-    state = state.copyWith(status: ListStatus.initialLoading);
+    if (!silent && !_hasLoadedReports) {
+      final cachedReports = await repository.fetchCachedReports();
+      if (!mounted || requestId != _latestRequestId) return;
+      if (cachedReports.isNotEmpty) {
+        _lastFetchedReports = cachedReports;
+        _hasLoadedReports = true;
+        _applyCurrentFilters();
+      }
+    }
+
+    if (!_hasLoadedReports) {
+      state = state.copyWith(status: ListStatus.initialLoading);
+    }
     try {
       // Keep the complete result set so search matching can inspect reports
       // outside the currently visible query/filter.
@@ -195,8 +213,11 @@ class ReportListNotifier extends StateNotifier<ReportListState> {
       _applyCurrentFilters();
     } catch (e) {
       if (!mounted || requestId != _latestRequestId) return;
-      state =
-          state.copyWith(status: ListStatus.error, errorMessage: e.toString());
+      if (silent && _hasLoadedReports) return;
+      state = state.copyWith(
+        status: ListStatus.error,
+        errorMessage: e.toString(),
+      );
     }
   }
 
@@ -240,5 +261,5 @@ final reportRepositoryProvider = Provider((ref) {
 
 final reportListProvider =
     StateNotifierProvider<ReportListNotifier, ReportListState>((ref) {
-  return ReportListNotifier(ref.watch(reportRepositoryProvider));
-});
+      return ReportListNotifier(ref.watch(reportRepositoryProvider));
+    });

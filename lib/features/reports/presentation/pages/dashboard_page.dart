@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../domain/report_model.dart';
 import '../providers/report_list_provider.dart';
 import 'report_detail_page.dart';
 
@@ -160,6 +163,8 @@ class DashboardPage extends ConsumerWidget {
                           },
                         ),
                         const SizedBox(height: 24),
+                        _WeeklyActivityChart(reports: reports),
+                        const SizedBox(height: 24),
                         Text(
                           'Laporan terbaru',
                           style: Theme.of(context).textTheme.titleLarge,
@@ -238,6 +243,90 @@ class DashboardPage extends ConsumerWidget {
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 }
 
+class _WeeklyActivityChart extends StatelessWidget {
+  const _WeeklyActivityChart({required this.reports});
+
+  final List<ReportModel> reports;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateTime.now();
+    final days = List.generate(
+      7,
+      (index) => DateTime(today.year, today.month, today.day - (6 - index)),
+    );
+    final values = days.map((day) {
+      return reports.where((report) {
+        final created = report.createdAt;
+        return created.year == day.year &&
+            created.month == day.month &&
+            created.day == day.day;
+      }).length;
+    }).toList();
+    final maxValue = values.fold<int>(
+      0,
+      (largest, value) => largest > value ? largest : value,
+    );
+    const weekdayLabels = ['S', 'S', 'R', 'K', 'J', 'S', 'M'];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Aktivitas 7 hari terakhir',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            const Text('Jumlah laporan yang dibuat setiap hari.'),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 112,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: List.generate(days.length, (index) {
+                  final value = values[index];
+                  final barHeight = maxValue == 0
+                      ? 4.0
+                      : math.max(6.0, 58 * value / maxValue).toDouble();
+                  return Expanded(
+                    child: Column(
+                      children: [
+                        Text(
+                          '$value',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const Spacer(),
+                        Container(
+                          height: barHeight,
+                          width: 18,
+                          decoration: BoxDecoration(
+                            color: value == 0
+                                ? PraFindColors.border
+                                : PraFindColors.blue,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          weekdayLabels[days[index].weekday - 1],
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SummaryCard extends StatelessWidget {
   final String label;
   final int value;
@@ -253,23 +342,58 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     child: Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: color.withValues(alpha: 0.16)),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(icon, color: color),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, color: color),
+                ),
+                Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 17,
+                  color: color.withValues(alpha: 0.45),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text('$value', style: Theme.of(context).textTheme.headlineMedium),
-            Text(label),
+            const SizedBox(height: 12),
+            Text(
+              '$value',
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(fontSize: 30, height: 1),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: PraFindColors.muted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              height: 3,
+              width: 38,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
           ],
         ),
       ),

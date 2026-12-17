@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,11 +10,15 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../auth/domain/auth_session.dart';
 import '../../../auth/data/auth_session_service.dart';
 import '../../../auth/presentation/pages/login_page.dart';
+import '../../../notifications/data/notification_center_notifier.dart';
+import '../../../notifications/presentation/pages/notification_center_page.dart';
 import '../../domain/report_model.dart';
 import '../providers/report_list_provider.dart';
 import 'create_report_page.dart';
 import 'dashboard_page.dart';
 import 'edit_report_page.dart';
+import 'faq_page.dart';
+import 'my_reports_page.dart';
 import 'report_detail_page.dart';
 
 class ReportListPage extends ConsumerStatefulWidget {
@@ -23,16 +28,86 @@ class ReportListPage extends ConsumerStatefulWidget {
   ConsumerState<ReportListPage> createState() => _ReportListPageState();
 }
 
-class _ReportListPageState extends ConsumerState<ReportListPage> {
+class _ReportListPageState extends ConsumerState<ReportListPage>
+    with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
+  late final Future<String?> _activeEmailFuture = AuthSessionService()
+      .getActiveEmail();
   int _selectedTab = 0;
   bool _showMyReports = false;
   String _sortMode = 'created_desc';
+  Timer? _reportPollingTimer;
+  bool _notificationSyncInProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startReportPolling();
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _reportPollingTimer?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshReportsSilently();
+      _startReportPolling();
+    } else {
+      _reportPollingTimer?.cancel();
+      _reportPollingTimer = null;
+    }
+  }
+
+  void _startReportPolling() {
+    _reportPollingTimer?.cancel();
+    _reportPollingTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => _refreshReportsSilently(),
+    );
+  }
+
+  void _refreshReportsSilently() {
+    if (!mounted) return;
+    unawaited(ref.read(reportListProvider.notifier).loadReports(silent: true));
+  }
+
+  Future<void> _syncIncomingReports(List<ReportModel> reports) async {
+    if (_notificationSyncInProgress) return;
+    _notificationSyncInProgress = true;
+    try {
+      final incoming = await ref
+          .read(notificationCenterProvider(AuthSession.currentUserId).notifier)
+          .syncReports(reports);
+      if (!mounted || incoming.isEmpty) return;
+      final report = incoming.first;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Laporan baru: ${report.reportTitle}'),
+            action: SnackBarAction(
+              label: 'Lihat',
+              onPressed: _openNotificationCenter,
+            ),
+          ),
+        );
+    } finally {
+      _notificationSyncInProgress = false;
+    }
+  }
+
+  void _openNotificationCenter() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const NotificationCenterPage()),
+    );
   }
 
   Future<void> _logoutToLogin() async {
@@ -97,6 +172,16 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
   @override
   Widget build(BuildContext context) {
     final listState = ref.watch(reportListProvider);
+    final notificationState = ref.watch(
+      notificationCenterProvider(AuthSession.currentUserId),
+    );
+    ref.listen(reportListProvider, (previous, next) {
+      if (next.status == ListStatus.success ||
+          next.status == ListStatus.empty) {
+        unawaited(_syncIncomingReports(next.allReports));
+      }
+    });
+    final isCompactHeight = MediaQuery.sizeOf(context).height < 680;
     final showListChrome =
         listState.status != ListStatus.empty &&
         listState.status != ListStatus.error;
@@ -162,6 +247,20 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
           ],
         ),
         actions: [
+          IconButton(
+            key: const Key('notifications_button'),
+            tooltip: 'Notifikasi laporan',
+            onPressed: _openNotificationCenter,
+            icon: Badge(
+              isLabelVisible: notificationState.unreadCount > 0,
+              label: Text(
+                notificationState.unreadCount > 99
+                    ? '99+'
+                    : '${notificationState.unreadCount}',
+              ),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+          ),
           if (_selectedTab == 0 && MediaQuery.sizeOf(context).width >= 600)
             IconButton(
               key: const Key('dashboard_button'),
@@ -183,7 +282,7 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
           ? _buildAccountTab()
           : Column(
               children: [
-                if (showListChrome)
+                if (showListChrome && !isCompactHeight)
                   Container(
                     margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     padding: const EdgeInsets.all(20),
@@ -252,6 +351,10 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
                       ],
                     ),
                   ),
+                if (showListChrome && !isCompactHeight)
+                  _buildOverviewStats(listState.allReports),
+                if (showListChrome && !isCompactHeight)
+                  _buildReportTypeShortcuts(listState),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: TextField(
@@ -392,124 +495,411 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     ),
   );
 
-  Widget _buildAccountTab() => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 900),
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [PraFindColors.ink, PraFindColors.blueDark],
-              ),
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  padding: const EdgeInsets.all(5),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.asset(
-                      'assets/images/logo_prafind.png',
-                  fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        AuthSession.currentUserName,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        AuthSession.isAdmin ? 'Administrator' : 'Pelapor',
-                        style: const TextStyle(color: Colors.white70),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(
+  Widget _buildAccountTab() {
+    final reports = ref.watch(reportListProvider).reports;
+    final myReportCount = reports
+        .where((report) => report.ownerId == AuthSession.currentUserId)
+        .length;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          children: [
+            SizedBox(
+              height: 166,
+              child: Stack(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    height: 120,
+                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
                     decoration: BoxDecoration(
-                      color: PraFindColors.amber.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(14),
+                      gradient: const LinearGradient(
+                        colors: [PraFindColors.blueDark, PraFindColors.green],
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                      ),
+                      borderRadius: BorderRadius.circular(22),
                     ),
-                    child: const Icon(
-                      Icons.volunteer_activism_outlined,
-                      color: PraFindColors.ink,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          'Bantu barang kembali ke pemiliknya',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                        CircleAvatar(
+                          radius: 27,
+                          backgroundColor: Colors.white.withValues(alpha: 0.18),
+                          child: Text(
+                            _profileInitials(AuthSession.currentUserName),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                            ),
+                          ),
                         ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Bagikan laporan dengan detail yang jelas dan kontak yang bisa dihubungi.',
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                AuthSession.currentUserName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                AuthSession.isAdmin
+                                    ? 'Administrator PraFind'
+                                    : 'Pelapor PraFind',
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Lihat info profil',
+                          onPressed: _showProfileInfo,
+                          icon: const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Colors.white,
+                            size: 30,
+                          ),
                         ),
                       ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        key: const Key('profile_reports_summary'),
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: _openMyReports,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 13,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: PraFindColors.amber.withValues(
+                                    alpha: 0.18,
+                                  ),
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                child: const Icon(
+                                  Icons.inventory_2_outlined,
+                                  color: PraFindColors.ink,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Text(
+                                  'Laporan saya',
+                                  style: TextStyle(
+                                    color: PraFindColors.muted,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '$myReportCount',
+                                style: const TextStyle(
+                                  color: PraFindColors.ink,
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: PraFindColors.muted,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            child: ListTile(
-              leading: const Icon(
-                Icons.info_outline,
-                color: PraFindColors.blue,
-              ),
-              title: const Text('Tentang PraFind'),
-              subtitle: const Text(
-                'Aplikasi laporan barang hilang dan ditemukan di kampus.',
+            const SizedBox(height: 24),
+            _accountSectionTitle('Personal'),
+            _accountMenuItem(
+              icon: Icons.person_outline_rounded,
+              title: 'Info profil',
+              onTap: _showProfileInfo,
+            ),
+            _accountMenuItem(
+              icon: Icons.inventory_2_outlined,
+              title: 'Laporan saya',
+              onTap: _openMyReports,
+            ),
+            _accountMenuItem(
+              icon: Icons.fingerprint_rounded,
+              title: 'Keamanan akun',
+              subtitle: 'Login cepat sidik jari di perangkat ini',
+              onTap: _showSecurityInfo,
+            ),
+            const SizedBox(height: 18),
+            _accountSectionTitle('Lainnya'),
+            _accountMenuItem(
+              icon: Icons.help_outline_rounded,
+              title: 'Bantuan & FAQ',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const FaqPage()),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            key: const Key('account_logout_button'),
-            onPressed: _logoutToLogin,
-            icon: const Icon(Icons.logout),
-            label: const Text('Keluar dari akun'),
-          ),
-        ],
+            _accountMenuItem(
+              icon: Icons.info_outline_rounded,
+              title: 'Tentang PraFind',
+              onTap: () => _showAccountInfo(
+                'Tentang PraFind',
+                'PraFind membantu komunitas kampus Pradita melaporkan dan menemukan barang yang hilang atau tertinggal.',
+              ),
+            ),
+            _accountMenuItem(
+              icon: Icons.privacy_tip_outlined,
+              title: 'Privasi dan data',
+              onTap: () => _showAccountInfo(
+                'Privasi dan data',
+                'PraFind adalah proyek pembelajaran. Data akun dan laporan disimpan pada layanan demo; informasi kontak yang dicantumkan pada laporan dapat dilihat oleh pengguna aplikasi.',
+              ),
+            ),
+            _accountMenuItem(
+              key: const Key('account_logout_button'),
+              icon: Icons.logout_rounded,
+              title: 'Keluar dari akun',
+              onTap: _logoutToLogin,
+              showDivider: false,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _profileInitials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty);
+    return parts.take(2).map((part) => part[0].toUpperCase()).join();
+  }
+
+  Widget _accountSectionTitle(String title) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Text(
+      title,
+      style: const TextStyle(
+        color: PraFindColors.ink,
+        fontSize: 19,
+        fontWeight: FontWeight.w800,
       ),
     ),
   );
+
+  Widget _accountMenuItem({
+    Key? key,
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    required VoidCallback onTap,
+    bool showDivider = true,
+  }) {
+    final accent = title == 'Keluar dari akun'
+        ? PraFindColors.red
+        : title.contains('Bantuan')
+        ? PraFindColors.amber
+        : PraFindColors.blue;
+    return Card(
+      margin: EdgeInsets.only(bottom: showDivider ? 9 : 0),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: const BorderSide(color: PraFindColors.border),
+      ),
+      child: ListTile(
+        key: key,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
+        minLeadingWidth: 42,
+        leading: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.11),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(icon, color: accent, size: 23),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle, style: const TextStyle(fontSize: 12)),
+        trailing: Icon(Icons.chevron_right_rounded, size: 25, color: accent),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Future<void> _showProfileInfo() async {
+    final email = await _activeEmailFuture;
+    if (!mounted) return;
+    await _showAccountInfo(
+      'Info profil',
+      'Nama: ${AuthSession.currentUserName}\nEmail: ${email ?? 'Tidak tersedia'}\nPeran: ${AuthSession.isAdmin ? 'Administrator' : 'Pelapor'}',
+    );
+  }
+
+  Future<void> _showSecurityInfo() async {
+    final enrolledEmail = await AuthSessionService()
+        .getEnrolledFingerprintEmail();
+    if (!mounted) return;
+    await _showAccountInfo(
+      'Keamanan akun',
+      enrolledEmail == null
+          ? 'Login cepat sidik jari belum diaktifkan di perangkat ini. Masuk dengan email dan password, lalu aktifkan opsi sidik jari pada halaman login.'
+          : 'Login cepat sidik jari aktif untuk $enrolledEmail di perangkat ini. Pengaturan biometrik tidak ikut berpindah saat Anda login di perangkat lain.',
+    );
+  }
+
+  Future<void> _showAccountInfo(String title, String message) =>
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Tutup'),
+            ),
+          ],
+        ),
+      );
+
+  void _openMyReports() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const MyReportsPage()),
+    );
+  }
+
+  Widget _buildOverviewStats(List<ReportModel> reports) {
+    final lost = reports
+        .where((item) => item.type.toUpperCase() == 'LOST')
+        .length;
+    final found = reports
+        .where((item) => item.type.toUpperCase() == 'FOUND')
+        .length;
+    final active = reports.where((item) => item.isActive).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final gap = 8.0;
+          final width = (constraints.maxWidth - gap * 2) / 3;
+          return Row(
+            children: [
+              SizedBox(
+                width: width,
+                child: _ReportStatCard(
+                  label: 'Hilang',
+                  value: lost,
+                  color: PraFindColors.red,
+                  icon: Icons.search_rounded,
+                ),
+              ),
+              SizedBox(width: gap),
+              SizedBox(
+                width: width,
+                child: _ReportStatCard(
+                  label: 'Ditemukan',
+                  value: found,
+                  color: PraFindColors.green,
+                  icon: Icons.inventory_2_outlined,
+                ),
+              ),
+              SizedBox(width: gap),
+              SizedBox(
+                width: width,
+                child: _ReportStatCard(
+                  label: 'Aktif',
+                  value: active,
+                  color: PraFindColors.blue,
+                  icon: Icons.bolt_rounded,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildReportTypeShortcuts(ReportListState state) {
+    final lostCount = state.allReports
+        .where((report) => report.type.toUpperCase() == 'LOST')
+        .length;
+    final foundCount = state.allReports
+        .where((report) => report.type.toUpperCase() == 'FOUND')
+        .length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: _ReportTypeShortcut(
+              title: 'Barang hilang',
+              subtitle: '$lostCount laporan',
+              icon: Icons.search_rounded,
+              color: PraFindColors.red,
+              selected: state.selectedTypeFilter == 'LOST',
+              onTap: () => ref
+                  .read(reportListProvider.notifier)
+                  .setTypeFilter(
+                    state.selectedTypeFilter == 'LOST' ? 'ALL' : 'LOST',
+                  ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _ReportTypeShortcut(
+              title: 'Barang ditemukan',
+              subtitle: '$foundCount laporan',
+              icon: Icons.inventory_2_outlined,
+              color: PraFindColors.green,
+              selected: state.selectedTypeFilter == 'FOUND',
+              onTap: () => ref
+                  .read(reportListProvider.notifier)
+                  .setTypeFilter(
+                    state.selectedTypeFilter == 'FOUND' ? 'ALL' : 'FOUND',
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildQuickFilterBar(ReportListState state) {
     final notifier = ref.read(reportListProvider.notifier);
@@ -611,130 +1001,64 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     if (state.status == ListStatus.initialLoading) {
       return const Center(
         key: Key('loading_indicator'),
-        child: CircularProgressIndicator(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 12),
+            Text('Memuat laporan…'),
+          ],
+        ),
       );
     }
 
     // 2. Tampilan EMPTY (dibedakan antara pencarian/filter nihil vs server kosong)
     if (state.status == ListStatus.empty) {
       if (_showMyReports && !state.hasActiveFilter) {
-        return LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.person_search_outlined,
-                        size: 48,
-                        color: PraFindColors.muted,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text('Kamu belum membuat laporan.'),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const CreateReportPage(),
-                          ),
-                        ),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Buat laporan'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+        return _buildStatePanel(
+          icon: Icons.inventory_2_outlined,
+          title: 'Belum ada laporan dari akunmu',
+          message: 'Buat laporan pertama agar warga kampus bisa membantu.',
+          actionLabel: 'Buat laporan',
+          onAction: _openCreateReport,
+          actionIcon: Icons.add_rounded,
         );
       }
       if (state.hasActiveFilter) {
-        return LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.search_off,
-                        size: 48,
-                        color: Colors.grey,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Tidak ada laporan yang cocok dengan pencarian atau filter.',
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        key: const Key('reset_filter_button'),
-                        onPressed: () {
-                          _searchController.clear();
-                          ref.read(reportListProvider.notifier).resetFilters();
-                          setState(() {});
-                        },
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Reset Pencarian & Filter'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+        return _buildStatePanel(
+          icon: Icons.search_off_rounded,
+          title: 'Belum ada hasil yang cocok',
+          message: 'Tidak ada laporan yang cocok dengan pencarian atau filter.',
+          actionLabel: 'Reset pencarian & filter',
+          actionKey: const Key('reset_filter_button'),
+          actionIcon: Icons.refresh_rounded,
+          onAction: () {
+            _searchController.clear();
+            ref.read(reportListProvider.notifier).resetFilters();
+            setState(() {});
+          },
         );
       }
-      return const Center(child: Text('Data dari server kosong.'));
+      return _buildStatePanel(
+        icon: Icons.travel_explore_rounded,
+        title: 'Belum ada laporan di PraFind',
+        message: 'Jadilah yang pertama membagikan informasi barang hilang atau temuan.',
+        actionLabel: 'Buat laporan pertama',
+        actionIcon: Icons.add_rounded,
+        onAction: _openCreateReport,
+      );
     }
 
     // 3. Tampilan ERROR & RETRY
     if (state.status == ListStatus.error) {
-      return LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      color: Colors.red,
-                      size: 40,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Gagal memuat data:\n${state.errorMessage}',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      key: const Key('retry_button'),
-                      onPressed: () =>
-                          ref.read(reportListProvider.notifier).retry(),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Coba Lagi (Retry)'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+      return _buildStatePanel(
+        icon: Icons.cloud_off_rounded,
+        title: 'Laporan belum bisa dimuat',
+        message: 'Periksa koneksi internet, lalu coba muat ulang laporan.',
+        actionLabel: 'Coba lagi',
+        actionKey: const Key('retry_button'),
+        actionIcon: Icons.refresh_rounded,
+        onAction: () => ref.read(reportListProvider.notifier).retry(),
       );
     }
 
@@ -845,6 +1169,77 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
     );
   }
 
+  void _openCreateReport() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CreateReportPage()),
+    );
+  }
+
+  Widget _buildStatePanel({
+    required IconData icon,
+    required String title,
+    required String message,
+    required String actionLabel,
+    required VoidCallback onAction,
+    required IconData actionIcon,
+    Key? actionKey,
+  }) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 76,
+                        height: 76,
+                        decoration: BoxDecoration(
+                          color: PraFindColors.blue.withValues(alpha: 0.09),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(icon, size: 38, color: PraFindColors.blue),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: PraFindColors.muted),
+                      ),
+                      const SizedBox(height: 20),
+                      FilledButton.icon(
+                        key: actionKey,
+                        onPressed: onAction,
+                        icon: Icon(actionIcon),
+                        label: Text(actionLabel),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _buildTrailingActions(ReportModel item, bool canEdit) {
     if (!canEdit) return const Icon(Icons.chevron_right);
     if (MediaQuery.sizeOf(context).width < 600) {
@@ -875,13 +1270,17 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
             ),
           ),
           if (item.isActive)
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'resolve',
               child: Row(
                 children: [
-                  Icon(Icons.check_circle_outline, size: 20),
-                  SizedBox(width: 12),
-                  Text('Tandai selesai'),
+                  const Icon(Icons.check_circle_outline, size: 20),
+                  const SizedBox(width: 12),
+                  Text(
+                    item.type.toUpperCase() == 'FOUND'
+                        ? 'Konfirmasi diserahkan'
+                        : 'Konfirmasi ditemukan',
+                  ),
                 ],
               ),
             ),
@@ -911,7 +1310,9 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
         ),
         if (item.isActive)
           IconButton(
-            tooltip: 'Tandai selesai',
+            tooltip: item.type.toUpperCase() == 'FOUND'
+                ? 'Konfirmasi barang diserahkan'
+                : 'Konfirmasi barang ditemukan',
             icon: const Icon(Icons.check_circle_outline, color: Colors.green),
             onPressed: () => _markAsResolved(item),
           ),
@@ -925,6 +1326,33 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
   }
 
   Future<void> _markAsResolved(ReportModel item) async {
+    final isFound = item.type.toUpperCase() == 'FOUND';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          isFound ? 'Barang sudah diserahkan?' : 'Barang sudah ditemukan?',
+        ),
+        content: Text(
+          isFound
+              ? 'Konfirmasi jika barang “${item.title}” sudah diserahkan kepada pemiliknya.'
+              : 'Konfirmasi jika barang “${item.title}” sudah ditemukan atau kembali kepada pemiliknya.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Belum'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              isFound ? 'Ya, sudah diserahkan' : 'Ya, sudah ditemukan',
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     try {
       await ref.read(reportListProvider.notifier).markAsResolved(item);
     } catch (error) {
@@ -1013,4 +1441,143 @@ class _ReportListPageState extends ConsumerState<ReportListPage> {
       ),
     );
   }
+}
+
+class _ReportStatCard extends StatelessWidget {
+  const _ReportStatCard({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.icon,
+  });
+
+  final String label;
+  final int value;
+  final Color color;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 17),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$value',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ReportTypeShortcut extends StatelessWidget {
+  const _ReportTypeShortcut({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: selected ? color.withValues(alpha: 0.09) : Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(
+        color: selected ? color.withValues(alpha: 0.5) : PraFindColors.border,
+      ),
+    ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, color: color, size: 21),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: PraFindColors.ink,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: PraFindColors.muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              selected
+                  ? Icons.check_circle_rounded
+                  : Icons.arrow_forward_rounded,
+              color: selected ? color : PraFindColors.muted,
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

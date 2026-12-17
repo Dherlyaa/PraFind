@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../domain/report_model.dart';
 import '../../domain/report_validator.dart';
 import '../providers/report_list_provider.dart';
@@ -17,6 +18,8 @@ class _EditReportPageState extends ConsumerState<EditReportPage> {
   late final TextEditingController _title;
   late final TextEditingController _location;
   late final TextEditingController _description;
+  late final TextEditingController _contact;
+  late final TextEditingController _secondaryContact;
   late String _category;
   late DateTime _eventDate;
   bool _saving = false;
@@ -27,6 +30,10 @@ class _EditReportPageState extends ConsumerState<EditReportPage> {
     _title = TextEditingController(text: widget.report.title);
     _location = TextEditingController(text: widget.report.location);
     _description = TextEditingController(text: widget.report.description);
+    _contact = TextEditingController(text: widget.report.contact);
+    _secondaryContact = TextEditingController(
+      text: widget.report.secondaryContact,
+    );
     _category = widget.report.category;
     _eventDate = widget.report.eventDate;
   }
@@ -36,6 +43,8 @@ class _EditReportPageState extends ConsumerState<EditReportPage> {
     _title.dispose();
     _location.dispose();
     _description.dispose();
+    _contact.dispose();
+    _secondaryContact.dispose();
     super.dispose();
   }
 
@@ -45,19 +54,24 @@ class _EditReportPageState extends ConsumerState<EditReportPage> {
     try {
       await ref
           .read(reportListProvider.notifier)
-          .updateReport(widget.report.copyWith(
-            title: _title.text.trim(),
-            location: _location.text.trim(),
-            description: _description.text.trim(),
-            category: _category,
-            eventDate: _eventDate,
-          ));
+          .updateReport(
+            widget.report.copyWith(
+              title: _title.text.trim(),
+              location: _location.text.trim(),
+              description: _description.text.trim(),
+              category: _category,
+              eventDate: _eventDate,
+              contact: _contact.text.trim(),
+              secondaryContact: _secondaryContact.text.trim(),
+            ),
+          );
       if (!mounted) return;
       Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Perubahan gagal disimpan: $error')));
+        SnackBar(content: Text('Perubahan gagal disimpan: $error')),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -89,12 +103,15 @@ class _EditReportPageState extends ConsumerState<EditReportPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Edit Laporan')),
       body: Form(
-          key: _formKey,
-          child: ListView(padding: const EdgeInsets.all(16), children: [
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
             TextFormField(
-                controller: _title,
-                decoration: const InputDecoration(labelText: 'Nama barang'),
-                validator: ReportValidator.validateTitle),
+              controller: _title,
+              decoration: const InputDecoration(labelText: 'Nama barang'),
+              validator: ReportValidator.validateTitle,
+            ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _category,
@@ -110,30 +127,54 @@ class _EditReportPageState extends ConsumerState<EditReportPage> {
             ),
             const SizedBox(height: 12),
             TextFormField(
-                controller: _location,
-                decoration: const InputDecoration(labelText: 'Lokasi'),
-                validator: ReportValidator.validateLocation),
+              controller: _location,
+              decoration: const InputDecoration(labelText: 'Lokasi'),
+              validator: ReportValidator.validateLocation,
+            ),
             const SizedBox(height: 12),
             InkWell(
               onTap: _saving ? null : _chooseEventDate,
               child: InputDecorator(
                 decoration: const InputDecoration(
-                    labelText: 'Tanggal kejadian',
-                    prefixIcon: Icon(Icons.calendar_month_outlined)),
+                  labelText: 'Tanggal kejadian',
+                  prefixIcon: Icon(Icons.calendar_month_outlined),
+                ),
                 child: Text(_formatDate(_eventDate)),
               ),
             ),
             const SizedBox(height: 12),
             TextFormField(
-                controller: _description,
-                maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Deskripsi'),
-                validator: ReportValidator.validateDescription),
+              controller: _description,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Deskripsi'),
+              validator: ReportValidator.validateDescription,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _contact,
+              decoration: const InputDecoration(
+                labelText: 'Kontak utama',
+                hintText: 'Nomor WhatsApp, email, atau @Instagram',
+              ),
+              validator: ReportValidator.validateContact,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _secondaryContact,
+              decoration: const InputDecoration(
+                labelText: 'Kontak alternatif (opsional)',
+                hintText: 'Nomor WhatsApp, email, atau @Instagram',
+              ),
+              validator: ReportValidator.validateOptionalContact,
+            ),
             const SizedBox(height: 20),
             ElevatedButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Menyimpan…' : 'Simpan perubahan')),
-          ])),
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Menyimpan…' : 'Simpan perubahan'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

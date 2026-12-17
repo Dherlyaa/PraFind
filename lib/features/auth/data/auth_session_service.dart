@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/security/password_hasher.dart';
 
@@ -11,6 +11,7 @@ enum FingerprintCheckResult {
   authenticated,
   failed,
   needsFallbackDialog,
+  biometricNotEnrolled,
 }
 
 enum AuthValidationStatus {
@@ -92,9 +93,6 @@ class AuthSessionService {
   static const Duration _requestTimeout = Duration(seconds: 15);
   static const String defaultUsersEndpoint =
       'https://6ae42e2d933120ae20f98e78.mockapi.io/users';
-
-  static const MethodChannel _localAuthChannel =
-      MethodChannel('plugins.flutter.io/local_auth');
 
   final http.Client client;
   final String usersEndpoint;
@@ -353,7 +351,7 @@ class AuthSessionService {
       return const AuthValidationResult(
         status: AuthValidationStatus.userNotFoundInDatabase,
         message:
-            'Email belum terdaftar di database. Anda diwajibkan daftar terlebih dahulu.',
+            'Email belum terdaftar di database atau ejaannya berbeda. Pastikan alamat tepat, termasuk titik. Jika belum pernah membuat akun PraFind, silakan daftar.',
       );
     }
 
@@ -484,23 +482,41 @@ class AuthSessionService {
           : FingerprintCheckResult.failed;
     }
 
+    final localAuth = LocalAuthentication();
     try {
-      final result = await _localAuthChannel.invokeMethod<bool>(
-        'authenticate',
-        <String, dynamic>{
-          'localizedReason':
-              'Verifikasi sidik jari untuk login cepat ke PraFind',
-          'biometricOnly': true,
-          'stickyAuth': true,
-        },
+      if (!await localAuth.isDeviceSupported() ||
+          !await localAuth.canCheckBiometrics) {
+        return FingerprintCheckResult.needsFallbackDialog;
+      }
+
+      final availableBiometrics = await localAuth.getAvailableBiometrics();
+      // local_auth 3.x reports Android biometrics as weak/strong rather than
+      // the older fingerprint enum. An empty list means no biometric is set up.
+      if (availableBiometrics.isEmpty) {
+        return FingerprintCheckResult.biometricNotEnrolled;
+      }
+
+      final result = await localAuth.authenticate(
+        localizedReason: 'Verifikasi sidik jari untuk login cepat ke PraFind',
+        biometricOnly: true,
+        persistAcrossBackgrounding: true,
       );
-      if (result == true) {
+      if (result) {
         return FingerprintCheckResult.authenticated;
       }
       return FingerprintCheckResult.failed;
-    } on MissingPluginException {
+    } on LocalAuthException catch (error) {
+      if (error.code == LocalAuthExceptionCode.noBiometricsEnrolled ||
+          error.code == LocalAuthExceptionCode.noCredentialsSet) {
+        return FingerprintCheckResult.biometricNotEnrolled;
+      }
+      if (error.code == LocalAuthExceptionCode.userCanceled ||
+          error.code == LocalAuthExceptionCode.timeout ||
+          error.code == LocalAuthExceptionCode.systemCanceled) {
+        return FingerprintCheckResult.failed;
+      }
       return FingerprintCheckResult.needsFallbackDialog;
-    } on PlatformException {
+    } catch (_) {
       return FingerprintCheckResult.needsFallbackDialog;
     }
   }

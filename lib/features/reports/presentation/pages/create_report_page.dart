@@ -33,6 +33,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     text: AuthSession.currentUserName,
   );
   final _contactController = TextEditingController();
+  final _secondaryContactController = TextEditingController();
   final _picker = ImagePicker();
 
   String _selectedType = 'LOST';
@@ -57,6 +58,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     _descriptionController.addListener(_scheduleDraftSave);
     _reporterNameController.addListener(_scheduleDraftSave);
     _contactController.addListener(_scheduleDraftSave);
+    _secondaryContactController.addListener(_scheduleDraftSave);
     _restoreDraft();
   }
 
@@ -74,6 +76,8 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
         _reporterNameController.text =
             draft['reporterName']?.toString() ?? AuthSession.currentUserName;
         _contactController.text = draft['contact']?.toString() ?? '';
+        _secondaryContactController.text =
+            draft['secondaryContact']?.toString() ?? '';
         _selectedType = draft['type'] == 'FOUND' ? 'FOUND' : 'LOST';
         _selectedCategory = draft['category']?.toString() ?? 'Elektronik';
         _eventDate =
@@ -102,6 +106,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
         _locationController.text.trim().isNotEmpty ||
         _descriptionController.text.trim().isNotEmpty ||
         _contactController.text.trim().isNotEmpty ||
+        _secondaryContactController.text.trim().isNotEmpty ||
         _reporterNameController.text.trim() != AuthSession.currentUserName ||
         _selectedType != 'LOST' ||
         _selectedCategory != 'Elektronik' ||
@@ -119,6 +124,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
         'description': _descriptionController.text,
         'reporterName': _reporterNameController.text,
         'contact': _contactController.text,
+        'secondaryContact': _secondaryContactController.text,
         'type': _selectedType,
         'category': _selectedCategory,
         'eventDate': _eventDate.toIso8601String(),
@@ -139,6 +145,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       _descriptionController.clear();
       _reporterNameController.text = AuthSession.currentUserName;
       _contactController.clear();
+      _secondaryContactController.clear();
       _selectedType = 'LOST';
       _selectedCategory = 'Elektronik';
       _eventDate = DateTime.now();
@@ -154,6 +161,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     _descriptionController.dispose();
     _reporterNameController.dispose();
     _contactController.dispose();
+    _secondaryContactController.dispose();
     super.dispose();
   }
 
@@ -245,7 +253,21 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
   }
 
   Future<void> _submitForm() async {
-    if (_isSubmittingReport || !_formKey.currentState!.validate()) return;
+    if (_isSubmittingReport) return;
+    final invalidFields = _formKey.currentState!.validateGranularly().toList();
+    if (invalidFields.isNotEmpty) {
+      invalidFields.sort(
+        (first, second) =>
+            _fieldTop(first.context).compareTo(_fieldTop(second.context)),
+      );
+      await Scrollable.ensureVisible(
+        invalidFields.first.context,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+        alignment: 0.2,
+      );
+      return;
+    }
     setState(() => _isSubmittingReport = true);
     try {
       await _saveReport();
@@ -262,6 +284,14 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     } finally {
       if (mounted) setState(() => _isSubmittingReport = false);
     }
+  }
+
+  double _fieldTop(BuildContext fieldContext) {
+    final renderObject = fieldContext.findRenderObject();
+    if (renderObject is RenderBox && renderObject.hasSize) {
+      return renderObject.localToGlobal(Offset.zero).dy;
+    }
+    return double.infinity;
   }
 
   String _formatDate(DateTime date) =>
@@ -304,6 +334,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       ownerId: AuthSession.currentUserId,
       reporterName: _reporterNameController.text.trim(),
       contact: _contactController.text.trim(),
+      secondaryContact: _secondaryContactController.text.trim(),
       createdAt: DateTime.now(),
       eventDate: _eventDate,
     );
@@ -399,6 +430,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1100),
                   child: SingleChildScrollView(
+                    key: const Key('create_report_scroll_view'),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.all(16.0),
@@ -441,6 +473,8 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
       children: [
         _buildDraftNotice(),
         const SizedBox(height: 12),
+        _buildFormProgress(),
+        const SizedBox(height: 14),
         Semantics(
           label: 'Pilih jenis laporan',
           explicitChildNodes: true,
@@ -560,6 +594,19 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
                 ),
                 validator: ReportValidator.validateContact,
               ),
+              const SizedBox(height: 14),
+              TextFormField(
+                key: const Key('secondary_contact_input'),
+                controller: _secondaryContactController,
+                enabled: !isSubmitting,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Kontak alternatif (opsional)',
+                  hintText: 'Nomor WhatsApp, email, atau @Instagram',
+                  helperText: 'Tambahkan kontak kedua jika tersedia.',
+                ),
+                validator: ReportValidator.validateOptionalContact,
+              ),
             ],
           ),
         ),
@@ -614,6 +661,76 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
             ),
     );
   }
+
+  Widget _buildFormProgress() => AnimatedBuilder(
+    animation: Listenable.merge([
+      _titleController,
+      _descriptionController,
+      _locationController,
+      _reporterNameController,
+      _contactController,
+    ]),
+    builder: (context, _) {
+      final completed = [
+        _titleController.text,
+        _descriptionController.text,
+        _locationController.text,
+        _reporterNameController.text,
+        _contactController.text,
+      ].where((value) => value.trim().isNotEmpty).length;
+      final progress = completed / 5;
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.checklist_rounded,
+                    color: PraFindColors.blue,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Kelengkapan laporan',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    '$completed/5',
+                    style: const TextStyle(
+                      color: PraFindColors.muted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 7,
+                  backgroundColor: PraFindColors.border,
+                  color: PraFindColors.amber,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                completed == 5
+                    ? 'Siap dikirim. Periksa kembali detail laporanmu.'
+                    : 'Isi nama barang, ciri-ciri, lokasi, nama, dan kontak.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 
   Widget _sectionCard({
     required String title,

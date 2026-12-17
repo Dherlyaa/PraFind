@@ -211,6 +211,8 @@ class _LoginPageState extends State<LoginPage> {
           _errorMessage =
               checkResult == FingerprintCheckResult.needsFallbackDialog
               ? 'Biometrik tidak tersedia di perangkat ini. Gunakan email dan password.'
+              : checkResult == FingerprintCheckResult.biometricNotEnrolled
+              ? 'Sidik jari belum didaftarkan di perangkat. Atur sidik jari di Pengaturan Android, lalu coba lagi.'
               : 'Verifikasi fingerprint dibatalkan atau gagal.';
         });
         return;
@@ -341,7 +343,7 @@ class _LoginPageState extends State<LoginPage> {
                             const SizedBox(height: 4),
                             Text(
                               _isRegisterMode
-                                  ? 'Daftar Akun Mahasiswa ke Database'
+                                  ? 'Buat akun PraFind dengan email Pradita'
                                   : 'Masuk menggunakan Email Pradita & Password',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: Colors.grey.shade600),
@@ -594,7 +596,7 @@ class _LoginPageState extends State<LoginPage> {
                                     ? null
                                     : () => _switchMode(registerMode: true),
                                 child: const Text(
-                                  'Belum terdaftar di database? Daftar Akun',
+                                  'Pengguna baru? Buat akun PraFind',
                                 ),
                               ),
                               const SizedBox(height: 8),

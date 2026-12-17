@@ -55,4 +55,9 @@ class ReportValidator {
     }
     return null;
   }
+
+  static String? validateOptionalContact(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    return validateContact(value);
+  }
 }
