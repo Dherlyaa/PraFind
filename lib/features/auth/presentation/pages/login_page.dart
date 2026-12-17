@@ -305,13 +305,18 @@ class _LoginPageState extends State<LoginPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Card(
-                    elevation: 12,
-                    shadowColor: Colors.black.withValues(alpha: 0.18),
+                    color: PraFindColors.surfaceOf(context),
+                    elevation: 10,
+                    shadowColor: Colors.black.withValues(alpha: 0.22),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
+                      borderRadius: BorderRadius.circular(28),
+                      side: BorderSide(
+                        color: PraFindColors.borderOf(context),
+                        width: 1.2,
+                      ),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
                       child: Form(
                         key: _formKey,
                         child: Column(
@@ -319,34 +324,72 @@ class _LoginPageState extends State<LoginPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Center(
-                              child: Image.asset(
-                                'assets/images/logo_prafind.png',
-                                key: const Key('pradita_find_logo'),
-                                height: 92,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => const Icon(
-                                  Icons.manage_search_rounded,
-                                  size: 64,
-                                  color: Colors.blue,
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: PraFindColors.canvas,
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(
+                                    color: PraFindColors.amber.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                    width: 1.8,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: PraFindColors.blueDark.withValues(
+                                        alpha: 0.10,
+                                      ),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
+                                ),
+                                child: Image.asset(
+                                  'assets/images/logo_prafind.png',
+                                  key: const Key('pradita_find_logo'),
+                                  height: 82,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => const Icon(
+                                    Icons.manage_search_rounded,
+                                    size: 62,
+                                    color: PraFindColors.blue,
+                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'Pradita Find',
+                            const SizedBox(height: 14),
+                            Text(
+                              'PraFind',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontSize: 27,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.6,
+                                color: PraFindColors.primaryOf(context),
                               ),
                             ),
                             const SizedBox(height: 4),
+                            Center(
+                              child: Container(
+                                width: 58,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: PraFindColors.amber,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
                             Text(
                               _isRegisterMode
                                   ? 'Buat akun PraFind dengan email Pradita'
                                   : 'Masuk menggunakan Email Pradita & Password',
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.grey.shade600),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: PraFindColors.mutedOf(context),
+                              ),
                             ),
                             const SizedBox(height: 20),
                             if (_successMessage != null) ...[
@@ -354,16 +397,20 @@ class _LoginPageState extends State<LoginPage> {
                                 key: const Key('auth_success_banner'),
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: Colors.green.shade50,
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: PraFindColors.greenTintOf(context),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: Colors.green.shade200,
+                                    color: PraFindColors.green.withValues(
+                                      alpha: 0.38,
+                                    ),
                                   ),
                                 ),
                                 child: Text(
                                   _successMessage!,
                                   style: TextStyle(
-                                    color: Colors.green.shade800,
+                                    color: PraFindColors.isDark(context)
+                                        ? const Color(0xFFA7F0C9)
+                                        : Colors.green.shade800,
                                   ),
                                 ),
                               ),
@@ -374,10 +421,12 @@ class _LoginPageState extends State<LoginPage> {
                                 key: const Key('auth_error_banner'),
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: Colors.red.shade50,
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: PraFindColors.redTintOf(context),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: Colors.red.shade200,
+                                    color: PraFindColors.red.withValues(
+                                      alpha: 0.38,
+                                    ),
                                   ),
                                 ),
                                 child: Column(
@@ -387,7 +436,9 @@ class _LoginPageState extends State<LoginPage> {
                                     Text(
                                       _errorMessage!,
                                       style: TextStyle(
-                                        color: Colors.red.shade800,
+                                        color: PraFindColors.isDark(context)
+                                            ? const Color(0xFFFFB2AC)
+                                            : Colors.red.shade800,
                                       ),
                                     ),
                                     if (_showRegisterAction) ...[
@@ -418,7 +469,6 @@ class _LoginPageState extends State<LoginPage> {
                                   labelText: 'Nama Lengkap Mahasiswa',
                                   hintText: 'Contoh: Dherlya Putri',
                                   prefixIcon: Icon(Icons.person_outline),
-                                  border: OutlineInputBorder(),
                                 ),
                                 validator: (value) {
                                   if ((value ?? '').trim().isEmpty) {
@@ -437,7 +487,6 @@ class _LoginPageState extends State<LoginPage> {
                                 labelText: 'Email Pradita',
                                 hintText: 'nama@student.pradita.ac.id',
                                 prefixIcon: Icon(Icons.school_outlined),
-                                border: OutlineInputBorder(),
                               ),
                               validator: (value) {
                                 final text = value?.trim() ?? '';
@@ -460,7 +509,6 @@ class _LoginPageState extends State<LoginPage> {
                               decoration: InputDecoration(
                                 labelText: 'Password',
                                 prefixIcon: const Icon(Icons.lock_outline),
-                                border: const OutlineInputBorder(),
                                 suffixIcon: IconButton(
                                   key: const Key('toggle_password_visibility'),
                                   icon: Icon(
@@ -496,7 +544,6 @@ class _LoginPageState extends State<LoginPage> {
                                   prefixIcon: const Icon(
                                     Icons.lock_reset_outlined,
                                   ),
-                                  border: const OutlineInputBorder(),
                                   suffixIcon: IconButton(
                                     icon: Icon(
                                       _obscureConfirmPassword
@@ -520,26 +567,57 @@ class _LoginPageState extends State<LoginPage> {
                                 },
                               ),
                               const SizedBox(height: 16),
-                              ElevatedButton.icon(
+                              ElevatedButton(
                                 key: const Key('register_submit_button'),
                                 onPressed: _isLoading
                                     ? null
                                     : _handleRegisterUser,
                                 style: ElevatedButton.styleFrom(
+                                  disabledBackgroundColor: PraFindColors.blue
+                                      .withValues(alpha: 0.72),
+                                  disabledForegroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 14,
                                   ),
                                 ),
-                                icon: const Icon(Icons.save_outlined),
-                                label: _isLoading
-                                    ? const SizedBox(
-                                        height: 20,
-                                        width: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
+                                child: _isLoading
+                                    ? const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          SizedBox(
+                                            height: 18,
+                                            width: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.2,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          SizedBox(width: 10),
+                                          Flexible(
+                                            child: Text(
+                                              'Menyimpan...',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
                                       )
-                                    : const Text('Daftar & Simpan ke Database'),
+                                    : const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.save_outlined, size: 19),
+                                          SizedBox(width: 8),
+                                          Flexible(
+                                            child: Text(
+                                              'Daftar & Simpan ke Database',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                               ),
                               const SizedBox(height: 8),
                               TextButton(
@@ -553,39 +631,79 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ] else ...[
                               const SizedBox(height: 12),
-                              SwitchListTile(
-                                key: const Key('enable_fingerprint_switch'),
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Simpan Login Cepat Fingerprint',
-                                  style: TextStyle(fontSize: 14),
+                              Material(
+                                color: PraFindColors.canvas,
+                                clipBehavior: Clip.antiAlias,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  side: const BorderSide(
+                                    color: PraFindColors.border,
+                                  ),
                                 ),
-                                subtitle: const Text(
-                                  'Masuk langsung pakai sidik jari setelah login pertama',
-                                  style: TextStyle(fontSize: 12),
+                                child: SwitchListTile(
+                                  key: const Key('enable_fingerprint_switch'),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 2,
+                                  ),
+                                  title: const Text(
+                                    'Simpan Login Cepat Fingerprint',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: const Text(
+                                    'Masuk langsung pakai sidik jari setelah login pertama',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: PraFindColors.muted,
+                                    ),
+                                  ),
+                                  value: _enableFingerprint,
+                                  onChanged: _isLoading
+                                      ? null
+                                      : (val) => setState(
+                                          () => _enableFingerprint = val,
+                                        ),
                                 ),
-                                value: _enableFingerprint,
-                                onChanged: (val) =>
-                                    setState(() => _enableFingerprint = val),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 16),
                               ElevatedButton(
                                 key: const Key('login_submit_button'),
                                 onPressed: _isLoading
                                     ? null
                                     : _handleEmailPasswordLogin,
                                 style: ElevatedButton.styleFrom(
+                                  disabledBackgroundColor: PraFindColors.blue
+                                      .withValues(alpha: 0.72),
+                                  disabledForegroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 14,
                                   ),
                                 ),
                                 child: _isLoading
-                                    ? const SizedBox(
-                                        height: 20,
-                                        width: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
+                                    ? const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          SizedBox(
+                                            height: 18,
+                                            width: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.2,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          SizedBox(width: 10),
+                                          Flexible(
+                                            child: Text(
+                                              'Memproses...',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
                                       )
                                     : const Text('Masuk ke PraFind'),
                               ),
@@ -636,12 +754,14 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ] else
                                 Text(
-                                  'Login dengan Email Pradita & Password terlebih dahulu untuk mengaktifkan Fingerprint.',
+                                  _enableFingerprint
+                                      ? 'Login cepat Fingerprint akan aktif otomatis setelah Anda berhasil masuk pertama kali.'
+                                      : 'Aktifkan sakelar di atas jika ingin menyimpan login cepat Fingerprint setelah masuk.',
                                   key: const Key('fingerprint_hint_text'),
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontSize: 12,
-                                    color: Colors.grey.shade600,
+                                    color: PraFindColors.muted,
                                   ),
                                 ),
                             ],

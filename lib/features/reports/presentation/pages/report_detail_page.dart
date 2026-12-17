@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/location_label.dart';
 import '../../../../core/utils/snackbar_helper.dart';
 import '../../domain/report_model.dart';
 import '../../domain/report_matcher.dart';
@@ -184,7 +185,7 @@ class ReportDetailPage extends StatelessWidget {
         padding: const EdgeInsets.all(16.0),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
+            constraints: const BoxConstraints(maxWidth: 680),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -193,9 +194,9 @@ class ReportDetailPage extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: PraFindColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: PraFindColors.border),
+                    border: Border.all(color: PraFindColors.borderOf(context)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,24 +211,49 @@ class ReportDetailPage extends StatelessWidget {
                                   : Icons.inventory_2_outlined,
                               size: 16,
                               color: report.type == 'LOST'
-                                  ? PraFindColors.red
-                                  : PraFindColors.green,
+                                  ? (PraFindColors.isDark(context)
+                                        ? const Color(0xFFFFB2AC)
+                                        : PraFindColors.red)
+                                  : (PraFindColors.isDark(context)
+                                        ? const Color(0xFFA7F0C9)
+                                        : PraFindColors.green),
                             ),
                             label: Text(
                               report.type == 'LOST' ? 'Hilang' : 'Ditemukan',
                             ),
+                            labelStyle: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: report.type == 'LOST'
+                                  ? (PraFindColors.isDark(context)
+                                        ? const Color(0xFFFFB2AC)
+                                        : PraFindColors.red)
+                                  : (PraFindColors.isDark(context)
+                                        ? const Color(0xFFA7F0C9)
+                                        : PraFindColors.green),
+                            ),
                             backgroundColor: report.type == 'LOST'
-                                ? const Color(0xFFFFEFEC)
-                                : const Color(0xFFE7F7EF),
+                                ? PraFindColors.redTintOf(context)
+                                : PraFindColors.greenTintOf(context),
                             side: BorderSide.none,
                           ),
                           Chip(
                             label: Text(
                               report.isActive ? 'Masih dicari' : 'Selesai',
                             ),
+                            labelStyle: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: report.isActive
+                                  ? PraFindColors.primaryOf(context)
+                                  : PraFindColors.mutedOf(context),
+                            ),
                             backgroundColor: report.isActive
-                                ? const Color(0xFFEAF1FF)
-                                : const Color(0xFFF0F2F5),
+                                ? (PraFindColors.isDark(context)
+                                      ? PraFindColors.primaryOf(context)
+                                            .withValues(alpha: 0.16)
+                                      : const Color(0xFFEAF1FF))
+                                : (PraFindColors.isDark(context)
+                                      ? const Color(0xFF23372C)
+                                      : const Color(0xFFF0F2F5)),
                             side: BorderSide.none,
                           ),
                         ],
@@ -236,73 +262,113 @@ class ReportDetailPage extends StatelessWidget {
                       Text(
                         report.title,
                         style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(fontSize: 25, height: 1.15),
+                            ?.copyWith(
+                              fontSize: 25,
+                              height: 1.15,
+                              color: PraFindColors.primaryOf(context),
+                            ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 12),
                 _buildStatusGuide(context),
-                const SizedBox(height: 16),
-                _buildInfoRow(
-                  Icons.category_outlined,
-                  'Kategori',
-                  report.category,
-                ),
-                _buildInfoRow(
-                  Icons.location_on_outlined,
-                  'Lokasi',
-                  report.location,
-                ),
-                _buildInfoRow(
-                  Icons.calendar_month_outlined,
-                  'Tanggal Kejadian',
-                  formatTimestamp(report.eventDate).split(' ').first,
-                ),
-                _buildInfoRow(
-                  Icons.access_time,
-                  'Waktu Laporan',
-                  formatTimestamp(report.createdAt),
-                ),
-                const Divider(height: 28),
-                const Text(
-                  'Deskripsi Barang',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  report.description.isEmpty
-                      ? 'Tidak ada deskripsi tambahan.'
-                      : report.description,
-                  style: const TextStyle(fontSize: 15),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: PraFindColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: PraFindColors.borderOf(context)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildInfoRow(
+                        Icons.category_outlined,
+                        'Kategori',
+                        report.category,
+                      ),
+                      _buildInfoRow(
+                        Icons.location_on_outlined,
+                        'Lokasi',
+                        LocationLabel.isRawGps(report.location)
+                            ? 'Perkiraan lokasi GPS (konfirmasi detail gedung ke pelapor)'
+                            : LocationLabel.format(report.location),
+                      ),
+                      _buildInfoRow(
+                        Icons.calendar_month_outlined,
+                        'Tanggal Kejadian',
+                        formatTimestamp(report.eventDate).split(' ').first,
+                      ),
+                      _buildInfoRow(
+                        Icons.access_time,
+                        'Waktu Laporan',
+                        formatTimestamp(report.createdAt),
+                      ),
+                      const Divider(height: 28),
+                      Text(
+                        'Deskripsi Barang',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: PraFindColors.primaryOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        report.description.isEmpty
+                            ? 'Tidak ada deskripsi tambahan.'
+                            : report.description,
+                        style: const TextStyle(fontSize: 15),
+                      ),
+                    ],
+                  ),
                 ),
                 if (report.isActive && candidateReports.isNotEmpty) ...[
                   const SizedBox(height: 24),
                   _buildMatchesSection(context, matches),
                 ],
-                const Divider(height: 28),
-                const Text(
-                  'Informasi Pelapor',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                _buildInfoRow(
-                  Icons.person_outline,
-                  'Nama Pelapor',
-                  report.reporterName,
-                ),
-                _buildInfoRow(
-                  Icons.chat_outlined,
-                  'Kontak utama',
-                  report.contact,
-                ),
-                if (report.secondaryContact.trim().isNotEmpty)
-                  _buildInfoRow(
-                    Icons.alternate_email_rounded,
-                    'Kontak alternatif',
-                    report.secondaryContact,
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: PraFindColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: PraFindColors.borderOf(context)),
                   ),
-                const SizedBox(height: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Informasi Pelapor',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: PraFindColors.primaryOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildInfoRow(
+                        Icons.person_outline,
+                        'Nama Pelapor',
+                        report.reporterName,
+                      ),
+                      _buildInfoRow(
+                        Icons.chat_outlined,
+                        'Kontak utama',
+                        report.contact,
+                      ),
+                      if (report.secondaryContact.trim().isNotEmpty)
+                        _buildInfoRow(
+                          Icons.alternate_email_rounded,
+                          'Kontak alternatif',
+                          report.secondaryContact,
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
                 _buildContactActions(context),
               ],
             ),
@@ -329,23 +395,39 @@ class ReportDetailPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.10),
+        color: tint.withValues(
+          alpha: PraFindColors.isDark(context) ? 0.14 : 0.10,
+        ),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: tint.withValues(alpha: 0.28)),
+        border: Border.all(
+          color: tint.withValues(
+            alpha: PraFindColors.isDark(context) ? 0.36 : 0.28,
+          ),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             isActive ? Icons.pending_actions_rounded : Icons.verified_rounded,
-            color: isActive ? PraFindColors.ink : PraFindColors.green,
+            color: isActive
+                ? (PraFindColors.isDark(context)
+                      ? PraFindColors.amber
+                      : PraFindColors.ink)
+                : (PraFindColors.isDark(context)
+                      ? const Color(0xFFA7F0C9)
+                      : PraFindColors.green),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(color: PraFindColors.primaryOf(context)),
+                ),
                 const SizedBox(height: 4),
                 Text(message, style: Theme.of(context).textTheme.bodyMedium),
               ],
@@ -370,7 +452,9 @@ class ReportDetailPage extends StatelessWidget {
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(48, 52),
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-            backgroundColor: Colors.green.shade700,
+            backgroundColor: PraFindColors.isDark(context)
+                ? const Color(0xFF237A57)
+                : Colors.green.shade700,
             foregroundColor: Colors.white,
           ),
         ),
@@ -405,29 +489,38 @@ class ReportDetailPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF5FF),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: PraFindColors.border),
+        color: PraFindColors.isDark(context)
+            ? PraFindColors.surfaceOf(context)
+            : const Color(0xFFEFF5FF),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: PraFindColors.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome_rounded, color: PraFindColors.blue),
+              Icon(
+                Icons.auto_awesome_rounded,
+                color: PraFindColors.primaryOf(context),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Laporan yang mungkin cocok',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(color: PraFindColors.primaryOf(context)),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Saran otomatis berdasarkan kategori, nama barang, ciri-ciri, dan lokasi.',
-            style: TextStyle(fontSize: 12, color: PraFindColors.muted),
+            style: TextStyle(
+              fontSize: 12,
+              color: PraFindColors.mutedOf(context),
+            ),
           ),
           if (matches.isEmpty)
             const Padding(
@@ -445,15 +538,19 @@ class ReportDetailPage extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(
                       backgroundColor: candidate.type.toUpperCase() == 'LOST'
-                          ? const Color(0xFFFFEFEC)
-                          : const Color(0xFFE7F7EF),
+                          ? PraFindColors.redTintOf(context)
+                          : PraFindColors.greenTintOf(context),
                       child: Icon(
                         candidate.type.toUpperCase() == 'LOST'
                             ? Icons.search_rounded
                             : Icons.inventory_2_outlined,
                         color: candidate.type.toUpperCase() == 'LOST'
-                            ? PraFindColors.red
-                            : PraFindColors.green,
+                            ? (PraFindColors.isDark(context)
+                                  ? const Color(0xFFFFB2AC)
+                                  : PraFindColors.red)
+                            : (PraFindColors.isDark(context)
+                                  ? const Color(0xFFA7F0C9)
+                                  : PraFindColors.green),
                       ),
                     ),
                     title: Text(
@@ -463,7 +560,9 @@ class ReportDetailPage extends StatelessWidget {
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${candidate.category} • ${candidate.location}'),
+                        Text(
+                          '${candidate.category} • ${LocationLabel.format(candidate.location)}',
+                        ),
                         const SizedBox(height: 6),
                         Wrap(
                           spacing: 4,
@@ -480,7 +579,10 @@ class ReportDetailPage extends StatelessWidget {
                         ),
                       ],
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: PraFindColors.mutedOf(context),
+                    ),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -510,15 +612,22 @@ class ReportDetailPage extends StatelessWidget {
     return Container(
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF0F8),
-        borderRadius: BorderRadius.circular(12),
+        color: PraFindColors.isDark(context)
+            ? PraFindColors.surfaceOf(context)
+            : const Color(0xFFEAF0F8),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: PraFindColors.borderOf(context)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey),
+          Icon(
+            LocationLabel.categoryIcon(report.category, title: report.title),
+            size: 48,
+            color: PraFindColors.mutedOf(context),
+          ),
           const SizedBox(height: 8),
-          Text(label),
+          Text(label, style: TextStyle(color: PraFindColors.mutedOf(context))),
         ],
       ),
     );
@@ -539,7 +648,7 @@ class ReportDetailPage extends StatelessWidget {
             .replaceAll(RegExp(r'\s+'), '');
         final bytes = base64Decode(base64Part);
         return ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(18),
           child: SizedBox(
             height: height,
             child: Image.memory(
@@ -558,7 +667,7 @@ class ReportDetailPage extends StatelessWidget {
     final isNetwork = path.startsWith('http://') || path.startsWith('https://');
     final isBlob = path.startsWith('blob:');
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(18),
       child: SizedBox(
         height: height,
         child: (kIsWeb || isNetwork || isBlob)
@@ -595,16 +704,16 @@ class ReportDetailPage extends StatelessWidget {
             final labelRow = Row(
               mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
               children: [
-                Icon(icon, size: 20, color: PraFindColors.blue),
+                Icon(icon, size: 20, color: PraFindColors.primaryOf(context)),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w600,
-                      color: PraFindColors.muted,
+                      color: PraFindColors.mutedOf(context),
                     ),
                   ),
                 ),

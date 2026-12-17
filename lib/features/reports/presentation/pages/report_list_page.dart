@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/location_label.dart';
+import '../../../../core/widgets/prafind_brand.dart';
 import '../../../auth/domain/auth_session.dart';
 import '../../../auth/data/auth_session_service.dart';
 import '../../../auth/presentation/pages/login_page.dart';
@@ -33,9 +35,12 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
   final TextEditingController _searchController = TextEditingController();
   late final Future<String?> _activeEmailFuture = AuthSessionService()
       .getActiveEmail();
+  Future<String?> _enrolledFingerprintFuture = AuthSessionService()
+      .getEnrolledFingerprintEmail();
   int _selectedTab = 0;
   bool _showMyReports = false;
   String _sortMode = 'created_desc';
+  bool _isGridView = false;
   Timer? _reportPollingTimer;
   bool _notificationSyncInProgress = false;
 
@@ -204,42 +209,25 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 62,
+        titleSpacing: 16,
         title: Row(
           children: [
-            Container(
-              width: 44,
-              height: 38,
-              decoration: BoxDecoration(
-                color: PraFindColors.blue.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.asset(
-                  'assets/images/logo_prafind.png',
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Icon(
-                    Icons.travel_explore_rounded,
-                    color: PraFindColors.blue,
-                    size: 22,
-                  ),
-                ),
-              ),
-            ),
+            const PraFindMascotBadge(size: 38),
             const SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('PraFind'),
-                if (MediaQuery.sizeOf(context).width >= 400)
-                  const Text(
+                const PraFindWordmark(fontSize: 21),
+                if (MediaQuery.sizeOf(context).width >= 380)
+                  Text(
                     'PRADITA LOST & FOUND',
                     style: TextStyle(
                       fontSize: 9,
-                      letterSpacing: 1.1,
+                      letterSpacing: 1.0,
                       fontWeight: FontWeight.w700,
-                      color: PraFindColors.muted,
+                      color: PraFindColors.mutedOf(context),
                     ),
                   ),
               ],
@@ -247,32 +235,47 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
           ],
         ),
         actions: [
-          IconButton(
-            key: const Key('notifications_button'),
-            tooltip: 'Notifikasi laporan',
-            onPressed: _openNotificationCenter,
-            icon: Badge(
-              isLabelVisible: notificationState.unreadCount > 0,
-              label: Text(
-                notificationState.unreadCount > 99
-                    ? '99+'
-                    : '${notificationState.unreadCount}',
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: IconButton(
+              key: const Key('notifications_button'),
+              tooltip: 'Notifikasi laporan',
+              style: IconButton.styleFrom(
+                backgroundColor: PraFindColors.surfaceOf(context),
+                side: BorderSide(color: PraFindColors.borderOf(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
               ),
-              child: const Icon(Icons.notifications_outlined),
+              onPressed: _openNotificationCenter,
+              icon: Badge(
+                isLabelVisible: notificationState.unreadCount > 0,
+                backgroundColor: PraFindColors.amber,
+                textColor: const Color(0xFF231600),
+                label: Text(
+                  notificationState.unreadCount > 99
+                      ? '99+'
+                      : '${notificationState.unreadCount}',
+                ),
+                child: const Icon(Icons.notifications_outlined, size: 21),
+              ),
             ),
           ),
-          if (_selectedTab == 0 && MediaQuery.sizeOf(context).width >= 600)
-            IconButton(
-              key: const Key('dashboard_button'),
-              tooltip: 'Ringkasan laporan',
-              icon: const Icon(Icons.dashboard_outlined),
-              onPressed: () => setState(() => _selectedTab = 1),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              key: const Key('logout_button'),
+              tooltip: 'Keluar / Ganti Akun',
+              style: IconButton.styleFrom(
+                backgroundColor: PraFindColors.surfaceOf(context),
+                side: BorderSide(color: PraFindColors.borderOf(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+              icon: const Icon(Icons.logout_rounded, size: 20),
+              onPressed: _logoutToLogin,
             ),
-          IconButton(
-            key: const Key('logout_button'),
-            tooltip: 'Keluar / Ganti Akun',
-            icon: const Icon(Icons.logout),
-            onPressed: _logoutToLogin,
           ),
         ],
       ),
@@ -280,354 +283,1014 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
           ? const DashboardPage(embedded: true)
           : _selectedTab == 2
           ? _buildAccountTab()
-          : Column(
-              children: [
-                if (showListChrome && !isCompactHeight)
+          : NestedScrollView(
+              headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                SliverToBoxAdapter(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (showListChrome && !isCompactHeight)
+                            Container(
+                              margin: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    PraFindColors.blueDark,
+                                    PraFindColors.blue,
+                                  ],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                borderRadius: BorderRadius.circular(24),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: PraFindColors.blueDark.withValues(
+                                      alpha: 0.16,
+                                    ),
+                                    blurRadius: 18,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    right: -24,
+                                    top: -30,
+                                    child: Container(
+                                      width: 128,
+                                      height: 128,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: PraFindColors.amber.withValues(
+                                          alpha: 0.18,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.all(18),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Halo, ${AuthSession.currentUserName.split(' ').first}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white70,
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 5),
+                                              const Text(
+                                                'Barang hilang?\nMari temukan bersama.',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 19,
+                                                  height: 1.18,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: -0.3,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 12),
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 6,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
+                                                children: [
+                                                  Material(
+                                                    color: PraFindColors.amber,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          999,
+                                                        ),
+                                                    child: InkWell(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            999,
+                                                          ),
+                                                      onTap: _openCreateReport,
+                                                      child: const Padding(
+                                                        padding:
+                                                            EdgeInsets.symmetric(
+                                                              horizontal: 12,
+                                                              vertical: 6,
+                                                            ),
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Icon(
+                                                              Icons.add_rounded,
+                                                              size: 16,
+                                                              color: Color(
+                                                                0xFF231600,
+                                                              ),
+                                                            ),
+                                                            SizedBox(width: 4),
+                                                            Text(
+                                                              'Buat laporan',
+                                                              style: TextStyle(
+                                                                color: Color(
+                                                                  0xFF231600,
+                                                                ),
+                                                                fontSize: 12,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    '${visibleReports.length} laporan',
+                                                    style: const TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        const PraFindMascotBadge(
+                                          size: 62,
+                                          circular: true,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (showListChrome && !isCompactHeight)
+                            _buildOverviewStats(listState),
+                          _buildSearchAndFilterRow(
+                            visibleState,
+                            showFilterButton: showListChrome,
+                          ),
+                          if (showListChrome) ...[
+                            _buildQuickFilterBar(visibleState),
+                            _buildSummaryAndSortBar(visibleState),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              body: _buildContent(context, visibleState),
+            ),
+      bottomNavigationBar: PraFindFrostedDock(
+        maxDesktopWidth: 500,
+        child: NavigationBar(
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          selectedIndex: _selectedTab,
+          onDestinationSelected: (index) {
+            if (index == 3) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CreateReportPage()),
+              );
+              return;
+            }
+            if (index == 2) {
+              _enrolledFingerprintFuture = AuthSessionService()
+                  .getEnrolledFingerprintEmail();
+            }
+            setState(() => _selectedTab = index);
+          },
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2_rounded),
+              label: 'Laporan',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.insights_outlined),
+              selectedIcon: Icon(Icons.insights_rounded),
+              label: 'Ringkasan',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Akun',
+            ),
+            NavigationDestination(
+              icon: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: PraFindColors.amber,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Icon(
+                  Icons.add_rounded,
+                  size: 19,
+                  color: Color(0xFF231600),
+                ),
+              ),
+              label: 'Buat',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  int _activeSheetFilterCount(ReportListState state) {
+    var count = 0;
+    if (state.selectedStatusFilter != 'ALL') {
+      count++;
+    }
+    if (state.selectedTypeFilter != 'ALL') {
+      count++;
+    }
+    if (state.selectedCategoryFilter != 'ALL') {
+      count++;
+    }
+    if (state.selectedLocationFilter != 'ALL') {
+      count++;
+    }
+    if (_sortMode != 'created_desc') {
+      count++;
+    }
+    return count;
+  }
+
+  String _sortLabel(String mode) {
+    switch (mode) {
+      case 'event_desc':
+        return 'Kejadian terbaru';
+      case 'title_asc':
+        return 'Nama A-Z';
+      default:
+        return 'Terbaru';
+    }
+  }
+
+  Widget _buildSearchAndFilterRow(
+    ReportListState state, {
+    required bool showFilterButton,
+  }) {
+    final isDark = PraFindColors.isDark(context);
+    final surface = PraFindColors.surfaceOf(context);
+    final border = PraFindColors.borderOf(context);
+    final ink = PraFindColors.inkOf(context);
+    final muted = PraFindColors.mutedOf(context);
+    final primary = PraFindColors.primaryOf(context);
+    final activeCount = _activeSheetFilterCount(state);
+    final hasActiveFilter = activeCount > 0;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 48,
+              child: TextField(
+                key: const Key('search_input'),
+                controller: _searchController,
+                style: TextStyle(fontSize: 14, color: ink),
+                decoration: InputDecoration(
+                  hintText: 'Cari KTM, kunci, charger...',
+                  hintStyle: TextStyle(fontSize: 13.5, color: muted),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    color: muted,
+                    size: 22,
+                  ),
+                  filled: true,
+                  fillColor: surface,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: BorderSide(color: border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: BorderSide(color: border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: BorderSide(color: primary, width: 1.4),
+                  ),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          key: const Key('clear_search_button'),
+                          tooltip: 'Hapus pencarian',
+                          icon: Icon(Icons.clear_rounded, color: muted),
+                          onPressed: () {
+                            _searchController.clear();
+                            ref
+                                .read(reportListProvider.notifier)
+                                .onSearchChanged('', debounce: Duration.zero);
+                            setState(() {});
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: (val) {
+                  ref.read(reportListProvider.notifier).onSearchChanged(val);
+                  setState(() {});
+                },
+              ),
+            ),
+          ),
+          if (showFilterButton) ...[
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              child: Material(
+                color: hasActiveFilter
+                    ? PraFindColors.primaryContainerOf(context)
+                    : surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  side: BorderSide(
+                    color: hasActiveFilter
+                        ? primary.withValues(alpha: isDark ? 0.55 : 0.40)
+                        : border,
+                  ),
+                ),
+                child: InkWell(
+                  key: const Key('open_filter_sheet_button'),
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: _openFilterSheet,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.filter_list_rounded,
+                          size: 19,
+                          color: hasActiveFilter ? primary : ink,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Filter',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: hasActiveFilter ? primary : ink,
+                          ),
+                        ),
+                        if (hasActiveFilter) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: primary,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '$activeCount',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: Theme.of(context).colorScheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryAndSortBar(ReportListState state) {
+    final muted = PraFindColors.mutedOf(context);
+    final primary = PraFindColors.primaryOf(context);
+    final surface = PraFindColors.surfaceOf(context);
+    final ink = PraFindColors.inkOf(context);
+
+    final sortOptions = const <(String, String)>[
+      ('created_desc', 'Terbaru'),
+      ('event_desc', 'Kejadian terbaru'),
+      ('title_asc', 'Nama A-Z'),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 14, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${state.reports.length} laporan ditampilkan',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: muted,
+              ),
+            ),
+          ),
+          Semantics(
+            label: 'Urutkan daftar laporan',
+            child: PopupMenuButton<String>(
+              key: const Key('report_sort_dropdown'),
+              tooltip: 'Urutkan laporan',
+              initialValue: _sortMode,
+              color: surface,
+              onSelected: (value) {
+                setState(() => _sortMode = value);
+              },
+              itemBuilder: (context) => [
+                for (final option in sortOptions)
+                  PopupMenuItem<String>(
+                    value: option.$1,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            option.$2,
+                            style: TextStyle(
+                              fontWeight: _sortMode == option.$1
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: _sortMode == option.$1 ? primary : ink,
+                            ),
+                          ),
+                        ),
+                        if (_sortMode == option.$1)
+                          Icon(Icons.check_rounded, size: 18, color: primary),
+                      ],
+                    ),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  _sortLabel(_sortMode),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChipPill({
+    Key? key,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final primary = PraFindColors.primaryOf(context);
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
+    final surface = PraFindColors.surfaceOf(context);
+    final border = PraFindColors.borderOf(context);
+    final ink = PraFindColors.inkOf(context);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? primary : surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+          side: BorderSide(color: selected ? primary : border),
+        ),
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: selected ? onPrimary : ink,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openFilterSheet() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      backgroundColor: PraFindColors.surfaceOf(context),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Consumer(
+          builder: (sheetContext, sheetRef, _) {
+            final state = sheetRef.watch(reportListProvider);
+            final notifier = sheetRef.read(reportListProvider.notifier);
+            final ink = PraFindColors.inkOf(sheetContext);
+            final muted = PraFindColors.mutedOf(sheetContext);
+            final border = PraFindColors.borderOf(sheetContext);
+
+            final categories =
+                state.allReports.map((e) => e.category).toSet().toList()
+                  ..sort();
+            final locations =
+                state.allReports.map((e) => e.location).toSet().toList()
+                  ..sort();
+            if (state.selectedCategoryFilter != 'ALL' &&
+                !categories.contains(state.selectedCategoryFilter)) {
+              categories.add(state.selectedCategoryFilter);
+            }
+            if (state.selectedLocationFilter != 'ALL' &&
+                !locations.contains(state.selectedLocationFilter)) {
+              locations.add(state.selectedLocationFilter);
+            }
+
+            final hasFilter =
+                _activeSheetFilterCount(state) > 0 || state.hasActiveFilter;
+
+            return Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Filter & Urutkan',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: ink,
+                              ),
+                            ),
+                          ),
+                          if (hasFilter)
+                            TextButton(
+                              onPressed: () {
+                                _searchController.clear();
+                                notifier.resetFilters();
+                                setState(() {
+                                  _showMyReports = false;
+                                  _sortMode = 'created_desc';
+                                });
+                                setSheetState(() {});
+                              },
+                              child: const Text('Reset'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Status laporan',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: muted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _buildFilterChipPill(
+                            label: 'Semua status',
+                            selected: state.selectedStatusFilter == 'ALL',
+                            onTap: () => notifier.setStatusFilter('ALL'),
+                          ),
+                          _buildFilterChipPill(
+                            label: 'Aktif',
+                            selected: state.selectedStatusFilter == 'ACTIVE',
+                            onTap: () => notifier.setStatusFilter('ACTIVE'),
+                          ),
+                          _buildFilterChipPill(
+                            label: 'Selesai',
+                            selected: state.selectedStatusFilter == 'RESOLVED',
+                            onTap: () => notifier.setStatusFilter('RESOLVED'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Jenis laporan',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: muted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _buildFilterChipPill(
+                            label: 'Semua jenis',
+                            selected: state.selectedTypeFilter == 'ALL',
+                            onTap: () => notifier.setTypeFilter('ALL'),
+                          ),
+                          _buildFilterChipPill(
+                            label: 'Hilang',
+                            selected: state.selectedTypeFilter == 'LOST',
+                            onTap: () => notifier.setTypeFilter('LOST'),
+                          ),
+                          _buildFilterChipPill(
+                            label: 'Ditemukan',
+                            selected: state.selectedTypeFilter == 'FOUND',
+                            onTap: () => notifier.setTypeFilter('FOUND'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Kategori',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: muted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _styledFilterDropdown(
+                        key: const Key('filter_category'),
+                        value: state.selectedCategoryFilter,
+                        hint: 'Kategori',
+                        expanded: true,
+                        isActive: state.selectedCategoryFilter != 'ALL',
+                        items: [
+                          const DropdownMenuItem(
+                            value: 'ALL',
+                            child: Text('Semua kategori'),
+                          ),
+                          ...categories.map(
+                            (value) => DropdownMenuItem(
+                              value: value,
+                              child: Text(value),
+                            ),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            notifier.setCategoryFilter(value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Lokasi',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: muted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _styledFilterDropdown(
+                        key: const Key('filter_location'),
+                        value: state.selectedLocationFilter,
+                        hint: 'Lokasi',
+                        expanded: true,
+                        isActive: state.selectedLocationFilter != 'ALL',
+                        items: [
+                          const DropdownMenuItem(
+                            value: 'ALL',
+                            child: Text('Semua lokasi'),
+                          ),
+                          ...locations.map(
+                            (value) => DropdownMenuItem(
+                              value: value,
+                              child: Text(
+                                LocationLabel.format(value),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            notifier.setLocationFilter(value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      Divider(height: 1, color: border),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Urutkan',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: muted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _buildFilterChipPill(
+                            label: 'Terbaru',
+                            selected: _sortMode == 'created_desc',
+                            onTap: () {
+                              setState(() => _sortMode = 'created_desc');
+                              setSheetState(() {});
+                            },
+                          ),
+                          _buildFilterChipPill(
+                            label: 'Kejadian terbaru',
+                            selected: _sortMode == 'event_desc',
+                            onTap: () {
+                              setState(() => _sortMode = 'event_desc');
+                              setSheetState(() {});
+                            },
+                          ),
+                          _buildFilterChipPill(
+                            label: 'Nama A-Z',
+                            selected: _sortMode == 'title_asc',
+                            onTap: () {
+                              setState(() => _sortMode = 'title_asc');
+                              setSheetState(() {});
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        child: const Text('Terapkan'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccountTab() {
+    final reports = ref.watch(reportListProvider).allReports;
+    final myReportCount = reports
+        .where((report) => report.ownerId == AuthSession.currentUserId)
+        .length;
+    final isDark = PraFindColors.isDark(context);
+    final surface = PraFindColors.surfaceOf(context);
+    final border = PraFindColors.borderOf(context);
+    final ink = PraFindColors.inkOf(context);
+    final muted = PraFindColors.mutedOf(context);
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
+          children: [
+            SizedBox(
+              height: 184,
+              child: Stack(
+                children: [
                   Container(
-                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    padding: const EdgeInsets.all(20),
+                    height: 138,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [PraFindColors.ink, PraFindColors.blueDark],
+                        colors: [PraFindColors.blueDark, PraFindColors.blue],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: PraFindColors.ink.withValues(alpha: 0.16),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
                     ),
-                    child: Row(
+                    child: Stack(
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Halo, ${AuthSession.currentUserName.split(' ').first} 👋',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 14,
-                                ),
+                        Positioned(
+                          right: -24,
+                          top: -32,
+                          child: Container(
+                            width: 120,
+                            height: 120,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: PraFindColors.amber.withValues(
+                                alpha: 0.16,
                               ),
-                              const SizedBox(height: 7),
-                              const Text(
-                                'Barang hilang?\nMari temukan bersama.',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                '${visibleReports.length} laporan sedang ditampilkan',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          width: 58,
-                          height: 58,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: const Icon(
-                            Icons.travel_explore_rounded,
-                            size: 32,
-                            color: PraFindColors.amber,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (showListChrome && !isCompactHeight)
-                  _buildOverviewStats(listState.allReports),
-                if (showListChrome && !isCompactHeight)
-                  _buildReportTypeShortcuts(listState),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: TextField(
-                    key: const Key('search_input'),
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Cari KTM, kunci, charger…',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              key: const Key('clear_search_button'),
-                              tooltip: 'Hapus pencarian',
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                _searchController.clear();
-                                ref
-                                    .read(reportListProvider.notifier)
-                                    .onSearchChanged(
-                                      '',
-                                      debounce: Duration.zero,
-                                    );
-                                setState(() {});
-                              },
-                            )
-                          : null,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                    onChanged: (val) {
-                      ref
-                          .read(reportListProvider.notifier)
-                          .onSearchChanged(val);
-                      setState(() {});
-                    },
-                  ),
-                ),
-                if (showListChrome) _buildOwnerAndSortControls(),
-                if (showListChrome) _buildQuickFilterBar(visibleState),
-                Expanded(child: _buildContent(context, visibleState)),
-              ],
-            ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedTab,
-        onDestinationSelected: (index) {
-          if (index == 3) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const CreateReportPage()),
-            );
-            return;
-          }
-          setState(() => _selectedTab = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'Laporan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights),
-            label: 'Ringkasan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Akun',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.add_circle_outline),
-            selectedIcon: Icon(Icons.add_circle),
-            label: 'Buat',
-          ),
-        ],
-      ),
-      floatingActionButton: _selectedTab == 0
-          ? FloatingActionButton.extended(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const CreateReportPage()),
-              ),
-              label: const Text('Buat laporan'),
-              icon: const Icon(Icons.add),
-            )
-          : null,
-    );
-  }
-
-  Widget _buildOwnerAndSortControls() => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 2,
-      children: [
-        ChoiceChip(
-          key: const Key('reports_all_chip'),
-          label: const Text('Semua laporan'),
-          selected: !_showMyReports,
-          onSelected: (_) => setState(() => _showMyReports = false),
-        ),
-        ChoiceChip(
-          key: const Key('my_reports_chip'),
-          avatar: const Icon(Icons.person_outline, size: 18),
-          label: const Text('Laporan saya'),
-          selected: _showMyReports,
-          onSelected: (_) => setState(() => _showMyReports = true),
-        ),
-        Semantics(
-          label: 'Urutkan daftar laporan',
-          child: DropdownButton<String>(
-            key: const Key('report_sort_dropdown'),
-            icon: const Icon(Icons.sort_rounded),
-            value: _sortMode,
-            underline: const SizedBox.shrink(),
-            items: const [
-              DropdownMenuItem(
-                value: 'created_desc',
-                child: Text('Laporan terbaru'),
-              ),
-              DropdownMenuItem(
-                value: 'event_desc',
-                child: Text('Kejadian terbaru'),
-              ),
-              DropdownMenuItem(
-                value: 'title_asc',
-                child: Text('Nama barang A–Z'),
-              ),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _sortMode = value);
-            },
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _buildAccountTab() {
-    final reports = ref.watch(reportListProvider).reports;
-    final myReportCount = reports
-        .where((report) => report.ownerId == AuthSession.currentUserId)
-        .length;
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-          children: [
-            SizedBox(
-              height: 166,
-              child: Stack(
-                children: [
-                  Container(
-                    height: 120,
-                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [PraFindColors.blueDark, PraFindColors.green],
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                      ),
-                      borderRadius: BorderRadius.circular(22),
-                    ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 27,
-                          backgroundColor: Colors.white.withValues(alpha: 0.18),
-                          child: Text(
-                            _profileInitials(AuthSession.currentUserName),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 16, 14, 34),
+                          child: Row(
                             children: [
-                              Text(
-                                AuthSession.currentUserName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
+                              Container(
+                                padding: const EdgeInsets.all(2.5),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: PraFindColors.amber,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: CircleAvatar(
+                                  radius: 25,
+                                  backgroundColor: Colors.white.withValues(
+                                    alpha: 0.16,
+                                  ),
+                                  child: Text(
+                                    _profileInitials(
+                                      AuthSession.currentUserName,
+                                    ),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 17,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                AuthSession.isAdmin
-                                    ? 'Administrator PraFind'
-                                    : 'Pelapor PraFind',
-                                style: const TextStyle(color: Colors.white70),
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      AuthSession.currentUserName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 17.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      AuthSession.isAdmin
+                                          ? 'Administrator PraFind'
+                                          : 'Pelapor PraFind',
+                                      style: const TextStyle(
+                                        color: PraFindColors.amber,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    FutureBuilder<String?>(
+                                      future: _activeEmailFuture,
+                                      builder: (context, snapshot) {
+                                        final email = snapshot.data;
+                                        if (email == null ||
+                                            email.trim().isEmpty) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 2,
+                                          ),
+                                          child: Text(
+                                            email,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white70,
+                                              fontSize: 11.5,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Lihat info profil',
+                                onPressed: _showProfileInfo,
+                                icon: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Colors.white,
+                                  size: 26,
+                                ),
                               ),
                             ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Lihat info profil',
-                          onPressed: _showProfileInfo,
-                          icon: const Icon(
-                            Icons.chevron_right_rounded,
-                            color: Colors.white,
-                            size: 30,
                           ),
                         ),
                       ],
                     ),
                   ),
                   Positioned(
-                    left: 0,
-                    right: 0,
+                    left: 10,
+                    right: 10,
                     bottom: 0,
                     child: Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
+                      color: surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        side: BorderSide(color: border),
+                      ),
                       child: InkWell(
                         key: const Key('profile_reports_summary'),
                         borderRadius: BorderRadius.circular(18),
                         onTap: _openMyReports,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 13,
+                            horizontal: 14,
+                            vertical: 12,
                           ),
                           child: Row(
                             children: [
                               Container(
-                                width: 40,
-                                height: 40,
+                                width: 38,
+                                height: 38,
                                 decoration: BoxDecoration(
-                                  color: PraFindColors.amber.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                  borderRadius: BorderRadius.circular(13),
+                                  color: PraFindColors.amberTintOf(context),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.inventory_2_outlined,
-                                  color: PraFindColors.ink,
+                                  size: 20,
+                                  color: isDark
+                                      ? PraFindColors.amber
+                                      : PraFindColors.ink,
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   'Laporan saya',
                                   style: TextStyle(
-                                    color: PraFindColors.muted,
+                                    color: ink,
                                     fontSize: 14,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
                               Text(
                                 '$myReportCount',
-                                style: const TextStyle(
-                                  color: PraFindColors.ink,
-                                  fontSize: 23,
+                                style: TextStyle(
+                                  color: PraFindColors.primaryOf(context),
+                                  fontSize: 21,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              const SizedBox(width: 7),
-                              const Icon(
+                              const SizedBox(width: 6),
+                              Icon(
                                 Icons.chevron_right_rounded,
-                                color: PraFindColors.muted,
+                                color: muted,
+                                size: 20,
                               ),
                             ],
                           ),
@@ -638,56 +1301,139 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            _accountSectionTitle('Personal'),
-            _accountMenuItem(
-              icon: Icons.person_outline_rounded,
-              title: 'Info profil',
-              onTap: _showProfileInfo,
-            ),
-            _accountMenuItem(
-              icon: Icons.inventory_2_outlined,
-              title: 'Laporan saya',
-              onTap: _openMyReports,
-            ),
-            _accountMenuItem(
-              icon: Icons.fingerprint_rounded,
-              title: 'Keamanan akun',
-              subtitle: 'Login cepat sidik jari di perangkat ini',
-              onTap: _showSecurityInfo,
-            ),
+            const SizedBox(height: 22),
+            _accountSectionTitle('Tampilan & Personal'),
+            _accountMenuGroup([
+              ValueListenableBuilder<ThemeMode>(
+                valueListenable: PraFindThemeController.mode,
+                builder: (context, mode, _) {
+                  final darkEnabled = mode == ThemeMode.dark;
+                  return _accountMenuRow(
+                    icon: darkEnabled
+                        ? Icons.dark_mode_rounded
+                        : Icons.light_mode_rounded,
+                    accent: PraFindColors.amber,
+                    title: 'Mode gelap',
+                    subtitle: darkEnabled
+                        ? 'Tema Forest Pine aktif'
+                        : 'Tema Krem Hangat aktif',
+                    trailing: Switch(
+                      key: const Key('theme_mode_switch'),
+                      value: darkEnabled,
+                      onChanged: (value) =>
+                          PraFindThemeController.setDark(value),
+                    ),
+                    onTap: PraFindThemeController.toggle,
+                  );
+                },
+              ),
+              _accountMenuRow(
+                icon: Icons.person_outline_rounded,
+                accent: PraFindColors.primaryOf(context),
+                title: 'Info profil',
+                onTap: _showProfileInfo,
+              ),
+              FutureBuilder<String?>(
+                future: _enrolledFingerprintFuture,
+                builder: (context, snapshot) {
+                  final active = snapshot.data != null;
+                  return _accountMenuRow(
+                    icon: Icons.fingerprint_rounded,
+                    accent: PraFindColors.primaryOf(context),
+                    title: 'Keamanan akun',
+                    subtitle: kIsWeb
+                        ? 'Login cepat sidik jari tersedia di aplikasi HP'
+                        : 'Login cepat sidik jari di perangkat ini',
+                    trailing:
+                        snapshot.connectionState == ConnectionState.waiting
+                        ? null
+                        : PraFindStatusPill(
+                            label: active ? 'Aktif' : 'Nonaktif',
+                            color: active
+                                ? PraFindColors.green
+                                : PraFindColors.mutedOf(context),
+                            compact: true,
+                          ),
+                    onTap: _showSecurityInfo,
+                  );
+                },
+              ),
+            ]),
             const SizedBox(height: 18),
             _accountSectionTitle('Lainnya'),
-            _accountMenuItem(
-              icon: Icons.help_outline_rounded,
-              title: 'Bantuan & FAQ',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const FaqPage()),
+            _accountMenuGroup([
+              _accountMenuRow(
+                icon: Icons.help_outline_rounded,
+                accent: PraFindColors.amber,
+                title: 'Bantuan & FAQ',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const FaqPage()),
+                ),
               ),
-            ),
-            _accountMenuItem(
-              icon: Icons.info_outline_rounded,
-              title: 'Tentang PraFind',
-              onTap: () => _showAccountInfo(
-                'Tentang PraFind',
-                'PraFind membantu komunitas kampus Pradita melaporkan dan menemukan barang yang hilang atau tertinggal.',
+              _accountMenuRow(
+                icon: Icons.info_outline_rounded,
+                accent: PraFindColors.primaryOf(context),
+                title: 'Tentang PraFind',
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const PraFindMascotBadge(size: 68, circular: true),
+                        const SizedBox(height: 12),
+                        const PraFindWordmark(fontSize: 22),
+                        const SizedBox(height: 10),
+                        Text(
+                          'PraFind membantu komunitas kampus Pradita melaporkan dan menemukan barang yang hilang atau tertinggal.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: PraFindColors.mutedOf(dialogContext),
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: const Text('Tutup'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            _accountMenuItem(
-              icon: Icons.privacy_tip_outlined,
-              title: 'Privasi dan data',
-              onTap: () => _showAccountInfo(
-                'Privasi dan data',
-                'PraFind adalah proyek pembelajaran. Data akun dan laporan disimpan pada layanan demo; informasi kontak yang dicantumkan pada laporan dapat dilihat oleh pengguna aplikasi.',
+              _accountMenuRow(
+                icon: Icons.privacy_tip_outlined,
+                accent: PraFindColors.primaryOf(context),
+                title: 'Privasi dan data',
+                onTap: () => _showAccountInfo(
+                  'Privasi dan data',
+                  'PraFind adalah proyek pembelajaran. Data akun dan laporan disimpan pada layanan demo; informasi kontak yang dicantumkan pada laporan dapat dilihat oleh pengguna aplikasi.',
+                ),
               ),
-            ),
-            _accountMenuItem(
+            ]),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
               key: const Key('account_logout_button'),
-              icon: Icons.logout_rounded,
-              title: 'Keluar dari akun',
-              onTap: _logoutToLogin,
-              showDivider: false,
+              onPressed: _logoutToLogin,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                foregroundColor: PraFindColors.red,
+                backgroundColor: PraFindColors.redTintOf(context),
+                side: BorderSide(
+                  color: PraFindColors.red.withValues(alpha: 0.35),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              icon: const Icon(Icons.logout_rounded),
+              label: const Text(
+                'Keluar dari akun',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -704,59 +1450,91 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
   }
 
   Widget _accountSectionTitle(String title) => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
+    padding: const EdgeInsets.only(left: 4, bottom: 8),
     child: Text(
       title,
-      style: const TextStyle(
-        color: PraFindColors.ink,
-        fontSize: 19,
+      style: TextStyle(
+        color: PraFindColors.mutedOf(context),
+        fontSize: 12.5,
         fontWeight: FontWeight.w800,
+        letterSpacing: 0.4,
       ),
     ),
   );
 
-  Widget _accountMenuItem({
+  Widget _accountMenuGroup(List<Widget> rows) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            rows[i],
+            if (i < rows.length - 1)
+              Divider(
+                height: 1,
+                indent: 64,
+                endIndent: 14,
+                color: PraFindColors.borderOf(context),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _accountMenuRow({
     Key? key,
     required IconData icon,
+    required Color accent,
     required String title,
     String? subtitle,
+    Widget? trailing,
     required VoidCallback onTap,
-    bool showDivider = true,
   }) {
-    final accent = title == 'Keluar dari akun'
-        ? PraFindColors.red
-        : title.contains('Bantuan')
-        ? PraFindColors.amber
-        : PraFindColors.blue;
-    return Card(
-      margin: EdgeInsets.only(bottom: showDivider ? 9 : 0),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(17),
-        side: const BorderSide(color: PraFindColors.border),
+    final isDark = PraFindColors.isDark(context);
+    final fg = isDark ? Color.lerp(accent, Colors.white, 0.25)! : accent;
+    return ListTile(
+      key: key,
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      minLeadingWidth: 38,
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: isDark ? 0.2 : 0.12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: fg, size: 20),
       ),
-      child: ListTile(
-        key: key,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
-        minLeadingWidth: 42,
-        leading: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.11),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, color: accent, size: 23),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w700,
+          color: PraFindColors.inkOf(context),
         ),
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        subtitle: subtitle == null
-            ? null
-            : Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: Icon(Icons.chevron_right_rounded, size: 25, color: accent),
-        onTap: onTap,
+      ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 12,
+                color: PraFindColors.mutedOf(context),
+              ),
+            ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?trailing,
+          if (trailing == null)
+            Icon(
+              Icons.chevron_right_rounded,
+              color: PraFindColors.mutedOf(context),
+              size: 20,
+            ),
+        ],
       ),
     );
   }
@@ -804,7 +1582,9 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
     );
   }
 
-  Widget _buildOverviewStats(List<ReportModel> reports) {
+  Widget _buildOverviewStats(ReportListState state) {
+    final reports = state.allReports;
+    final notifier = ref.read(reportListProvider.notifier);
     final lost = reports
         .where((item) => item.type.toUpperCase() == 'LOST')
         .length;
@@ -812,88 +1592,44 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
         .where((item) => item.type.toUpperCase() == 'FOUND')
         .length;
     final active = reports.where((item) => item.isActive).length;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final gap = 8.0;
-          final width = (constraints.maxWidth - gap * 2) / 3;
-          return Row(
-            children: [
-              SizedBox(
-                width: width,
-                child: _ReportStatCard(
-                  label: 'Hilang',
-                  value: lost,
-                  color: PraFindColors.red,
-                  icon: Icons.search_rounded,
-                ),
-              ),
-              SizedBox(width: gap),
-              SizedBox(
-                width: width,
-                child: _ReportStatCard(
-                  label: 'Ditemukan',
-                  value: found,
-                  color: PraFindColors.green,
-                  icon: Icons.inventory_2_outlined,
-                ),
-              ),
-              SizedBox(width: gap),
-              SizedBox(
-                width: width,
-                child: _ReportStatCard(
-                  label: 'Aktif',
-                  value: active,
-                  color: PraFindColors.blue,
-                  icon: Icons.bolt_rounded,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
 
-  Widget _buildReportTypeShortcuts(ReportListState state) {
-    final lostCount = state.allReports
-        .where((report) => report.type.toUpperCase() == 'LOST')
-        .length;
-    final foundCount = state.allReports
-        .where((report) => report.type.toUpperCase() == 'FOUND')
-        .length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Row(
         children: [
           Expanded(
-            child: _ReportTypeShortcut(
-              title: 'Barang hilang',
-              subtitle: '$lostCount laporan',
-              icon: Icons.search_rounded,
+            child: _ReportStatCard(
+              label: 'Hilang',
+              value: lost,
               color: PraFindColors.red,
               selected: state.selectedTypeFilter == 'LOST',
-              onTap: () => ref
-                  .read(reportListProvider.notifier)
-                  .setTypeFilter(
-                    state.selectedTypeFilter == 'LOST' ? 'ALL' : 'LOST',
-                  ),
+              onTap: () => notifier.setTypeFilter(
+                state.selectedTypeFilter == 'LOST' ? 'ALL' : 'LOST',
+              ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
-            child: _ReportTypeShortcut(
-              title: 'Barang ditemukan',
-              subtitle: '$foundCount laporan',
-              icon: Icons.inventory_2_outlined,
+            child: _ReportStatCard(
+              label: 'Ditemukan',
+              value: found,
               color: PraFindColors.green,
               selected: state.selectedTypeFilter == 'FOUND',
-              onTap: () => ref
-                  .read(reportListProvider.notifier)
-                  .setTypeFilter(
-                    state.selectedTypeFilter == 'FOUND' ? 'ALL' : 'FOUND',
-                  ),
+              onTap: () => notifier.setTypeFilter(
+                state.selectedTypeFilter == 'FOUND' ? 'ALL' : 'FOUND',
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _ReportStatCard(
+              label: 'Aktif',
+              value: active,
+              color: PraFindColors.amber,
+              selected: state.selectedStatusFilter == 'ACTIVE',
+              onTap: () => notifier.setStatusFilter(
+                state.selectedStatusFilter == 'ACTIVE' ? 'ALL' : 'ACTIVE',
+              ),
             ),
           ),
         ],
@@ -903,95 +1639,171 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
 
   Widget _buildQuickFilterBar(ReportListState state) {
     final notifier = ref.read(reportListProvider.notifier);
-    final categories = state.reports.map((e) => e.category).toSet().toList()
-      ..sort();
-    final locations = state.reports.map((e) => e.location).toSet().toList()
-      ..sort();
-    if (state.selectedCategoryFilter != 'ALL' &&
-        !categories.contains(state.selectedCategoryFilter)) {
-      categories.add(state.selectedCategoryFilter);
-    }
-    if (state.selectedLocationFilter != 'ALL' &&
-        !locations.contains(state.selectedLocationFilter)) {
-      locations.add(state.selectedLocationFilter);
-    }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    final isDark = PraFindColors.isDark(context);
+    final surface = PraFindColors.surfaceOf(context);
+    final border = PraFindColors.borderOf(context);
+    final ink = PraFindColors.inkOf(context);
+    final primary = PraFindColors.primaryOf(context);
+    final isAllSelected =
+        !_showMyReports &&
+        state.selectedTypeFilter == 'ALL' &&
+        state.selectedStatusFilter == 'ALL';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Row(
         children: [
-          ChoiceChip(
-            key: const Key('filter_type_all'),
-            label: const Text('Semua'),
-            selected: state.selectedTypeFilter == 'ALL',
-            onSelected: (_) => notifier.setTypeFilter('ALL'),
-          ),
-          const SizedBox(width: 6),
-          ChoiceChip(
-            key: const Key('filter_type_lost'),
-            label: const Text('Kehilangan (LOST)'),
-            selected: state.selectedTypeFilter == 'LOST',
-            onSelected: (_) => notifier.setTypeFilter('LOST'),
-          ),
-          const SizedBox(width: 6),
-          ChoiceChip(
-            key: const Key('filter_type_found'),
-            label: const Text('Ditemukan (FOUND)'),
-            selected: state.selectedTypeFilter == 'FOUND',
-            onSelected: (_) => notifier.setTypeFilter('FOUND'),
-          ),
-          const SizedBox(width: 10),
-          FilterChip(
-            key: const Key('filter_status_active'),
-            label: const Text('Aktif'),
-            selected: state.selectedStatusFilter == 'ACTIVE',
-            onSelected: (selected) =>
-                notifier.setStatusFilter(selected ? 'ACTIVE' : 'ALL'),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildFilterChipPill(
+                    key: const Key('filter_type_all'),
+                    label: 'Semua',
+                    selected: isAllSelected,
+                    onTap: () {
+                      setState(() => _showMyReports = false);
+                      notifier.setTypeFilter('ALL');
+                      notifier.setStatusFilter('ALL');
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _buildFilterChipPill(
+                    key: const Key('my_reports_chip'),
+                    label: 'Laporan saya',
+                    selected: _showMyReports,
+                    onTap: () =>
+                        setState(() => _showMyReports = !_showMyReports),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildFilterChipPill(
+                    key: const Key('filter_type_lost'),
+                    label: 'Hilang',
+                    selected: state.selectedTypeFilter == 'LOST',
+                    onTap: () => notifier.setTypeFilter(
+                      state.selectedTypeFilter == 'LOST' ? 'ALL' : 'LOST',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildFilterChipPill(
+                    key: const Key('filter_type_found'),
+                    label: 'Ditemukan',
+                    selected: state.selectedTypeFilter == 'FOUND',
+                    onTap: () => notifier.setTypeFilter(
+                      state.selectedTypeFilter == 'FOUND' ? 'ALL' : 'FOUND',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildFilterChipPill(
+                    key: const Key('filter_status_active'),
+                    label: 'Aktif',
+                    selected: state.selectedStatusFilter == 'ACTIVE',
+                    onTap: () => notifier.setStatusFilter(
+                      state.selectedStatusFilter == 'ACTIVE' ? 'ALL' : 'ACTIVE',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildFilterChipPill(
+                    key: const Key('filter_status_resolved'),
+                    label: 'Selesai',
+                    selected: state.selectedStatusFilter == 'RESOLVED',
+                    onTap: () => notifier.setStatusFilter(
+                      state.selectedStatusFilter == 'RESOLVED'
+                          ? 'ALL'
+                          : 'RESOLVED',
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
           ),
           const SizedBox(width: 8),
-          DropdownButton<String>(
-            key: const Key('filter_category'),
-            value: state.selectedCategoryFilter,
-            hint: const Text('Kategori'),
-            underline: const SizedBox.shrink(),
-            items: [
-              const DropdownMenuItem(
-                value: 'ALL',
-                child: Text('Semua kategori'),
+          Tooltip(
+            message: _isGridView ? 'Tampilan daftar' : 'Tampilan grid',
+            child: Material(
+              color: _isGridView
+                  ? PraFindColors.primaryContainerOf(context)
+                  : surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: _isGridView
+                      ? primary.withValues(alpha: isDark ? 0.55 : 0.40)
+                      : border,
+                ),
               ),
-              ...categories.map(
-                (value) => DropdownMenuItem(value: value, child: Text(value)),
+              child: InkWell(
+                key: const Key('toggle_view_mode_button'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => _isGridView = !_isGridView),
+                child: SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: Icon(
+                    _isGridView
+                        ? Icons.view_list_rounded
+                        : Icons.grid_view_rounded,
+                    size: 20,
+                    color: _isGridView ? primary : ink,
+                  ),
+                ),
               ),
-            ],
-            onChanged: (value) {
-              if (value != null) notifier.setCategoryFilter(value);
-            },
-          ),
-          const SizedBox(width: 8),
-          DropdownButton<String>(
-            key: const Key('filter_location'),
-            value: state.selectedLocationFilter,
-            hint: const Text('Lokasi'),
-            underline: const SizedBox.shrink(),
-            items: [
-              const DropdownMenuItem(value: 'ALL', child: Text('Semua lokasi')),
-              ...locations.map(
-                (value) => DropdownMenuItem(value: value, child: Text(value)),
-              ),
-            ],
-            onChanged: (value) {
-              if (value != null) notifier.setLocationFilter(value);
-            },
-          ),
-          const SizedBox(width: 6),
-          FilterChip(
-            key: const Key('filter_status_resolved'),
-            label: const Text('Selesai'),
-            selected: state.selectedStatusFilter == 'RESOLVED',
-            onSelected: (selected) =>
-                notifier.setStatusFilter(selected ? 'RESOLVED' : 'ALL'),
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _styledFilterDropdown({
+    required Key key,
+    required String value,
+    required String hint,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+    bool isActive = false,
+    bool expanded = false,
+  }) {
+    final primary = PraFindColors.primaryOf(context);
+    final surface = PraFindColors.surfaceOf(context);
+    final border = PraFindColors.borderOf(context);
+    final ink = PraFindColors.inkOf(context);
+    final muted = PraFindColors.mutedOf(context);
+
+    return Container(
+      height: expanded ? 44 : 36,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: isActive ? PraFindColors.primaryContainerOf(context) : surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: isActive ? primary.withValues(alpha: 0.45) : border,
+        ),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          key: key,
+          value: value,
+          dropdownColor: surface,
+          isDense: true,
+          isExpanded: expanded,
+          focusColor: Colors.transparent,
+          hint: Text(hint),
+          icon: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 18,
+            color: isActive ? primary : muted,
+          ),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: isActive ? primary : ink,
+          ),
+          items: items,
+          onChanged: onChanged,
+        ),
       ),
     );
   }
@@ -1006,13 +1818,13 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
           children: [
             CircularProgressIndicator(),
             SizedBox(height: 12),
-            Text('Memuat laporan…'),
+            Text('Memuat laporan...'),
           ],
         ),
       );
     }
 
-    // 2. Tampilan EMPTY (dibedakan antara pencarian/filter nihil vs server kosong)
+    // 2. Tampilan EMPTY
     if (state.status == ListStatus.empty) {
       if (_showMyReports && !state.hasActiveFilter) {
         return _buildStatePanel(
@@ -1029,8 +1841,8 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
           icon: Icons.search_off_rounded,
           title: 'Belum ada hasil yang cocok',
           message: 'Tidak ada laporan yang cocok dengan pencarian atau filter.',
-          actionLabel: 'Reset pencarian & filter',
           actionKey: const Key('reset_filter_button'),
+          actionLabel: 'Reset pencarian & filter',
           actionIcon: Icons.refresh_rounded,
           onAction: () {
             _searchController.clear();
@@ -1062,12 +1874,11 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
       );
     }
 
-    // 4. Tampilan SUCCESS dengan Pull-to-Refresh, Thumbnail Foto, & Navigasi Detail
+    // 4. Tampilan SUCCESS dengan Pull-to-Refresh & kartu modern mobile-first
     final sortedReports = [...state.reports];
     switch (_sortMode) {
       case 'event_desc':
         sortedReports.sort((a, b) => b.eventDate.compareTo(a.eventDate));
-        break;
       case 'title_asc':
         sortedReports.sort(
           (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
@@ -1077,10 +1888,42 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
         sortedReports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     }
 
+    if (_isGridView) {
+      return RefreshIndicator(
+        onRefresh: () => ref.read(reportListProvider.notifier).loadReports(),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            const maxGridWidth = 620.0;
+            final crossAxisCount = width < 340 ? 1 : 2;
+            final sidePadding = width > maxGridWidth
+                ? (width - maxGridWidth) / 2 + 16
+                : 16.0;
+            return GridView.builder(
+              key: const Key('report_grid_view'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(sidePadding, 4, sidePadding, 112),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: crossAxisCount,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                mainAxisExtent: 256,
+              ),
+              itemCount: sortedReports.length,
+              itemBuilder: (context, index) =>
+                  _buildReportGridCard(sortedReports[index], state),
+            );
+          },
+        ),
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: () => ref.read(reportListProvider.notifier).loadReports(),
       child: ListView.builder(
-        padding: const EdgeInsets.only(bottom: 88),
+        key: const Key('report_list_view'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(0, 4, 0, 112),
         itemCount: sortedReports.length,
         itemBuilder: (context, index) {
           final item = sortedReports[index];
@@ -1088,16 +1931,18 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
             AuthSession.currentUserId,
             isAdmin: AuthSession.isAdmin,
           );
+          final isLost = item.type == 'LOST';
+          final ink = PraFindColors.inkOf(context);
+          final muted = PraFindColors.mutedOf(context);
+          final border = PraFindColors.borderOf(context);
+
           return Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1200),
+              constraints: const BoxConstraints(maxWidth: 620),
               child: Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -1107,59 +1952,113 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
                       ),
                     ),
                   ),
-                  leading: _buildItemThumbnail(item),
-                  title: Text(
-                    item.title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      decoration: item.isResolved
-                          ? TextDecoration.lineThrough
-                          : null,
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '${item.category} • ${item.location}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          _reportBadge(
-                            item.type == 'LOST' ? 'Hilang' : 'Ditemukan',
-                            item.type == 'LOST'
-                                ? PraFindColors.red
-                                : PraFindColors.green,
-                            item.type == 'LOST'
-                                ? const Color(0xFFFFEFEC)
-                                : const Color(0xFFE7F7EF),
-                          ),
-                          _reportBadge(
-                            item.isActive ? 'Aktif' : 'Selesai',
-                            item.isActive
-                                ? PraFindColors.blue
-                                : PraFindColors.muted,
-                            item.isActive
-                                ? const Color(0xFFE9F4EC)
-                                : const Color(0xFFF0F2F5),
-                          ),
-                          Text(
-                            'Kejadian ${_formatShortDate(item.eventDate)}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: PraFindColors.muted,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildItemThumbnail(item),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: ink,
+                                      decoration: item.isResolved
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.location_on_outlined,
+                                        size: 13.5,
+                                        color: muted,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Expanded(
+                                        child: Text(
+                                          '${item.category} • ${LocationLabel.format(item.location)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: muted,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      PraFindStatusPill(
+                                        label: isLost ? 'Hilang' : 'Ditemukan',
+                                        color: isLost
+                                            ? PraFindColors.red
+                                            : PraFindColors.green,
+                                        compact: true,
+                                      ),
+                                      PraFindStatusPill(
+                                        label: item.isActive
+                                            ? 'Aktif'
+                                            : 'Selesai',
+                                        color: item.isActive
+                                            ? PraFindColors.primaryOf(context)
+                                            : muted,
+                                        compact: true,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: border),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          12,
+                          canEdit ? 2 : 8,
+                          canEdit ? 6 : 10,
+                          canEdit ? 2 : 8,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Kejadian ${_formatShortDate(item.eventDate)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: muted,
+                                ),
+                              ),
+                            ),
+                            _buildTrailingActions(item, canEdit),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                  trailing: _buildTrailingActions(item, canEdit),
                 ),
               ),
             ),
@@ -1167,6 +2066,289 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
         },
       ),
     );
+  }
+
+  Widget _buildReportGridCard(ReportModel item, ReportListState state) {
+    final isDark = PraFindColors.isDark(context);
+    final ink = PraFindColors.inkOf(context);
+    final muted = PraFindColors.mutedOf(context);
+    final border = PraFindColors.borderOf(context);
+    final surface = PraFindColors.surfaceOf(context);
+    final isLost = item.type == 'LOST';
+    final typeColor = isLost ? PraFindColors.red : PraFindColors.green;
+    final typeFg = isDark
+        ? Color.lerp(typeColor, Colors.white, 0.28)!
+        : typeColor;
+    final canEdit = item.canModify(
+      AuthSession.currentUserId,
+      isAdmin: AuthSession.isAdmin,
+    );
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReportDetailPage(
+              report: item,
+              candidateReports: state.allReports,
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 118,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildGridMedia(item),
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: surface.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: typeColor.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6.5,
+                            height: 6.5,
+                            decoration: BoxDecoration(
+                              color: typeFg,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 4.5),
+                          Text(
+                            isLost ? 'Hilang' : 'Ditemukan',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: typeFg,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 9, 10, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: ink,
+                        decoration: item.isResolved
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.location_on_outlined,
+                          size: 12.5,
+                          color: muted,
+                        ),
+                        const SizedBox(width: 3),
+                        Expanded(
+                          child: Text(
+                            LocationLabel.format(item.location),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11.5, color: muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    PraFindStatusPill(
+                      label: item.isActive ? 'Aktif' : 'Selesai',
+                      color: item.isActive
+                          ? PraFindColors.primaryOf(context)
+                          : muted,
+                      compact: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, color: border),
+            SizedBox(
+              height: 38,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _formatShortDate(item.eventDate),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: muted,
+                        ),
+                      ),
+                    ),
+                    if (canEdit)
+                      SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: PopupMenuButton<String>(
+                          tooltip: 'Aksi untuk ${item.title}',
+                          padding: EdgeInsets.zero,
+                          iconSize: 18,
+                          icon: Icon(Icons.more_vert, color: muted),
+                          onSelected: (action) {
+                            if (action == 'edit') {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => EditReportPage(report: item),
+                                ),
+                              );
+                            } else if (action == 'resolve') {
+                              _markAsResolved(item);
+                            } else if (action == 'delete') {
+                              _confirmAndDelete(item);
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 20),
+                                  SizedBox(width: 12),
+                                  Text('Edit laporan'),
+                                ],
+                              ),
+                            ),
+                            if (item.isActive)
+                              PopupMenuItem(
+                                value: 'resolve',
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle_outline,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      item.type.toUpperCase() == 'FOUND'
+                                          ? 'Konfirmasi diserahkan'
+                                          : 'Konfirmasi ditemukan',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.delete_outline, size: 20),
+                                  SizedBox(width: 12),
+                                  Text('Hapus laporan'),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: muted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGridMedia(ReportModel item) {
+    final accent = LocationLabel.categoryColor(item.category);
+    final isDark = PraFindColors.isDark(context);
+    final fallback = ColoredBox(
+      color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+      child: Center(
+        child: Icon(
+          LocationLabel.categoryIcon(item.category, title: item.title),
+          color: isDark ? Color.lerp(accent, Colors.white, 0.28)! : accent,
+          size: 40,
+        ),
+      ),
+    );
+
+    if (!item.hasImage) {
+      return fallback;
+    }
+
+    final path = item.imagePath!.trim();
+    if (path.startsWith('data:image/') && path.contains('base64,')) {
+      try {
+        final base64Part = path
+            .split('base64,')
+            .last
+            .replaceAll(RegExp(r'\s+'), '');
+        return Image.memory(
+          base64Decode(base64Part),
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => fallback,
+        );
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    final isNetwork = path.startsWith('http://') || path.startsWith('https://');
+    final isBlob = path.startsWith('blob:');
+    return (kIsWeb || isNetwork || isBlob)
+        ? Image.network(
+            path,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          )
+        : Image.file(
+            File(path),
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          );
   }
 
   void _openCreateReport() {
@@ -1204,10 +2386,16 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
                         width: 76,
                         height: 76,
                         decoration: BoxDecoration(
-                          color: PraFindColors.blue.withValues(alpha: 0.09),
+                          color: PraFindColors.primaryOf(context).withValues(
+                            alpha: PraFindColors.isDark(context) ? 0.16 : 0.09,
+                          ),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(icon, size: 38, color: PraFindColors.blue),
+                        child: Icon(
+                          icon,
+                          size: 38,
+                          color: PraFindColors.primaryOf(context),
+                        ),
                       ),
                       const SizedBox(height: 16),
                       Text(
@@ -1220,7 +2408,7 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
                         message,
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: PraFindColors.muted),
+                            ?.copyWith(color: PraFindColors.mutedOf(context)),
                       ),
                       const SizedBox(height: 20),
                       FilledButton.icon(
@@ -1313,12 +2501,22 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
             tooltip: item.type.toUpperCase() == 'FOUND'
                 ? 'Konfirmasi barang diserahkan'
                 : 'Konfirmasi barang ditemukan',
-            icon: const Icon(Icons.check_circle_outline, color: Colors.green),
+            icon: Icon(
+              Icons.check_circle_outline,
+              color: PraFindColors.isDark(context)
+                  ? const Color(0xFFA7F0C9)
+                  : PraFindColors.green,
+            ),
             onPressed: () => _markAsResolved(item),
           ),
         IconButton(
           tooltip: 'Hapus laporan',
-          icon: const Icon(Icons.delete_outline, color: Colors.red),
+          icon: Icon(
+            Icons.delete_outline,
+            color: PraFindColors.isDark(context)
+                ? const Color(0xFFFFB2AC)
+                : PraFindColors.red,
+          ),
           onPressed: () => _confirmAndDelete(item),
         ),
       ],
@@ -1363,81 +2561,76 @@ class _ReportListPageState extends ConsumerState<ReportListPage>
     }
   }
 
-  Widget _reportBadge(String label, Color foreground, Color background) =>
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: foreground,
-          ),
-        ),
-      );
-
   String _formatShortDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
-  Widget _defaultItemAvatar() {
-    return CircleAvatar(
-      backgroundColor: Colors.blue.shade50,
-      child: const Icon(Icons.inventory_2_outlined, color: Colors.blue),
+  Widget _defaultItemAvatar(ReportModel item) {
+    final accent = LocationLabel.categoryColor(item.category);
+    final isDark = PraFindColors.isDark(context);
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.24)),
+      ),
+      child: Icon(
+        LocationLabel.categoryIcon(item.category, title: item.title),
+        color: isDark ? Color.lerp(accent, Colors.white, 0.28)! : accent,
+        size: 28,
+      ),
     );
   }
 
   Widget _buildItemThumbnail(ReportModel item) {
     if (!item.hasImage) {
-      return _defaultItemAvatar();
+      return _defaultItemAvatar(item);
     }
 
     final path = item.imagePath!.trim();
+    Widget imageWidget;
     if (path.startsWith('data:image/') && path.contains('base64,')) {
       try {
         final base64Part = path
             .split('base64,')
             .last
             .replaceAll(RegExp(r'\s+'), '');
-        final bytes = base64Decode(base64Part);
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Image.memory(
-              bytes,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _defaultItemAvatar(),
-            ),
-          ),
+        imageWidget = Image.memory(
+          base64Decode(base64Part),
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _defaultItemAvatar(item),
         );
       } catch (_) {
-        return _defaultItemAvatar();
+        return _defaultItemAvatar(item);
       }
+    } else {
+      final isNetwork =
+          path.startsWith('http://') || path.startsWith('https://');
+      final isBlob = path.startsWith('blob:');
+      imageWidget = (kIsWeb || isNetwork || isBlob)
+          ? Image.network(
+              path,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _defaultItemAvatar(item),
+            )
+          : Image.file(
+              File(path),
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _defaultItemAvatar(item),
+            );
     }
 
-    final isNetwork = path.startsWith('http://') || path.startsWith('https://');
-    final isBlob = path.startsWith('blob:');
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        width: 48,
-        height: 48,
-        child: (kIsWeb || isNetwork || isBlob)
-            ? Image.network(
-                path,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _defaultItemAvatar(),
-              )
-            : Image.file(
-                File(path),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _defaultItemAvatar(),
-              ),
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: PraFindColors.borderOf(context)),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(15),
+        child: imageWidget,
       ),
     );
   }
@@ -1448,136 +2641,75 @@ class _ReportStatCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
-    required this.icon,
+    required this.selected,
+    required this.onTap,
   });
 
   final String label;
   final int value;
   final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: color, size: 17),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '$value',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 17,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _ReportTypeShortcut extends StatelessWidget {
-  const _ReportTypeShortcut({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: selected ? color.withValues(alpha: 0.09) : Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: BorderSide(
-        color: selected ? color.withValues(alpha: 0.5) : PraFindColors.border,
-      ),
-    ),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.13),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Icon(icon, color: color, size: 21),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: PraFindColors.ink,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: PraFindColors.muted,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              selected
-                  ? Icons.check_circle_rounded
-                  : Icons.arrow_forward_rounded,
-              color: selected ? color : PraFindColors.muted,
-              size: 18,
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final isDark = PraFindColors.isDark(context);
+    final surface = PraFindColors.surfaceOf(context);
+    final border = PraFindColors.borderOf(context);
+    final ink = PraFindColors.inkOf(context);
+    final muted = PraFindColors.mutedOf(context);
+    final fg = isDark ? Color.lerp(color, Colors.white, 0.28)! : color;
+
+    return Material(
+      color: selected ? color.withValues(alpha: isDark ? 0.22 : 0.10) : surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+        side: BorderSide(
+          color: selected ? color.withValues(alpha: 0.65) : border,
+          width: selected ? 1.4 : 1,
         ),
       ),
-    ),
-  );
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 8.5,
+                  height: 8.5,
+                  decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '$value',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    height: 1.0,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: 12.5,
+                    height: 1.0,
+                    color: selected ? fg : muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
