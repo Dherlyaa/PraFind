@@ -319,7 +319,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     } catch (e, stackTrace) {
       AppLogger.error(
         'CreateReport',
-        'Gagal mengambil lokasi GPS',
+        'Gagal mengambil lokasi GPS (${e.runtimeType})',
         error: e,
         stackTrace: stackTrace,
       );
@@ -383,15 +383,20 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     try {
       return await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 10),
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
         ),
       );
     } catch (e) {
-      final isUnavailable = e.toString().toLowerCase().contains('unavailable');
-      if (!kIsWeb && (e is TimeoutException || isUnavailable)) {
-        final lastKnown = await Geolocator.getLastKnownPosition();
-        if (lastKnown != null) return lastKnown;
+      if (!kIsWeb &&
+          e is! LocationServiceDisabledException &&
+          e is! PermissionDeniedException) {
+        try {
+          final lastKnown = await Geolocator.getLastKnownPosition();
+          if (lastKnown != null) return lastKnown;
+        } catch (_) {
+          // Pertahankan error utama agar pesan ke pengguna tetap akurat.
+        }
       }
       rethrow;
     }
@@ -614,7 +619,6 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
     }
   }
 
-  @override
   @override
   Widget build(BuildContext context) {
     final isSubmitting =
@@ -1716,7 +1720,7 @@ class _CreateReportPageState extends ConsumerState<CreateReportPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Sinyal GPS terdeteksi (${_gpsStatusMeta()}). Wajib isi detail lokasi (mis. Gedung B Lt. 2 dekat lift); koordinat tidak disimpan.',
+                    'Sinyal GPS terdeteksi (${_gpsStatusMeta()}). Wajib isi detail lokasi (mis. Gedung B Lt. 2 dekat lift);.',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,

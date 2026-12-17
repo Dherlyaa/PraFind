@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -7,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/report_image_cache.dart';
 import '../../../../core/utils/location_label.dart';
 import '../../../../core/utils/snackbar_helper.dart';
 import '../../domain/report_model.dart';
@@ -640,28 +640,24 @@ class ReportDetailPage extends StatelessWidget {
 
     final path = report.imagePath!.trim();
     final height = MediaQuery.sizeOf(context).width >= 700 ? 320.0 : 220.0;
-    if (path.startsWith('data:image/') && path.contains('base64,')) {
-      try {
-        final base64Part = path
-            .split('base64,')
-            .last
-            .replaceAll(RegExp(r'\s+'), '');
-        final bytes = base64Decode(base64Part);
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: SizedBox(
-            height: height,
-            child: Image.memory(
-              bytes,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  _buildEmptyPhotoBox(context, 'Foto tidak dapat dimuat'),
-            ),
-          ),
-        );
-      } catch (_) {
+    if (ReportImageCache.isDataUrl(path)) {
+      final bytes = ReportImageCache.decodeDataUrl(path);
+      if (bytes == null) {
         return _buildEmptyPhotoBox(context, 'Foto tidak dapat dimuat');
       }
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: SizedBox(
+          height: height,
+          child: Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) =>
+                _buildEmptyPhotoBox(context, 'Foto tidak dapat dimuat'),
+          ),
+        ),
+      );
     }
 
     final isNetwork = path.startsWith('http://') || path.startsWith('https://');
@@ -674,6 +670,7 @@ class ReportDetailPage extends StatelessWidget {
             ? Image.network(
                 path,
                 fit: BoxFit.cover,
+                gaplessPlayback: true,
                 errorBuilder: (_, _, _) => _buildEmptyPhotoBox(
                   context,
                   'Foto tidak tersedia di perangkat ini',
@@ -682,6 +679,7 @@ class ReportDetailPage extends StatelessWidget {
             : Image.file(
                 File(path),
                 fit: BoxFit.cover,
+                gaplessPlayback: true,
                 errorBuilder: (_, _, _) => _buildEmptyPhotoBox(
                   context,
                   'Foto tidak tersedia di perangkat ini',

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -7,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/report_image_cache.dart';
 import '../../../../core/utils/location_label.dart';
 import '../../../../core/widgets/prafind_brand.dart';
 import '../../domain/report_model.dart';
@@ -416,20 +416,15 @@ class _ReportThumbnail extends StatelessWidget {
 
     final path = report.imagePath!.trim();
     Widget imageWidget;
-    if (path.startsWith('data:image/') && path.contains('base64,')) {
-      try {
-        final base64Part = path
-            .split('base64,')
-            .last
-            .replaceAll(RegExp(r'\s+'), '');
-        imageWidget = Image.memory(
-          base64Decode(base64Part),
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => fallback,
-        );
-      } catch (_) {
-        return fallback;
-      }
+    if (ReportImageCache.isDataUrl(path)) {
+      final bytes = ReportImageCache.decodeDataUrl(path);
+      if (bytes == null) return fallback;
+      imageWidget = Image.memory(
+        bytes,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => fallback,
+      );
     } else {
       final isNetwork =
           path.startsWith('http://') || path.startsWith('https://');
@@ -438,11 +433,13 @@ class _ReportThumbnail extends StatelessWidget {
           ? Image.network(
               path,
               fit: BoxFit.cover,
+              gaplessPlayback: true,
               errorBuilder: (_, _, _) => fallback,
             )
           : Image.file(
               File(path),
               fit: BoxFit.cover,
+              gaplessPlayback: true,
               errorBuilder: (_, _, _) => fallback,
             );
     }
